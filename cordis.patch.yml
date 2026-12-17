@@ -1,0 +1,5 @@
+# dsh-media-video-downloader-pro bundle 层：把本插件作为一行条目插进 profile。
+# name 必须是包名 dsh-media-video-downloader-pro。
+- insert:
+    - id: video-lens
+      name: 'dsh-media-video-downloader-pro'

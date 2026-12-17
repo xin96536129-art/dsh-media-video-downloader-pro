@@ -1,0 +1,9 @@
+node_modules/
+*.log
+*.tgz
+*.zip
+coverage/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

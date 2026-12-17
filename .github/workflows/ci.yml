@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Python runtime
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Source self-check
+        run: node scripts/selfcheck.mjs
+      - name: Client loader smoke
+        run: node test/client-harness.mjs
+      - name: Client source guards (52)
+        run: node test/client-source.mjs
+      - name: Offline regression (105)
+        run: node test/regression.mjs
+      - name: Douyin quality helpers (13)
+        run: node test/douyin-quality.mjs
+      - name: Quality model (39)
+        run: node test/quality.mjs
+      - name: Native engine selection integration (13)
+        run: node test/engine-selection.mjs
+      - name: Privacy audit self-test (4)
+        run: node test/privacy.mjs
+      - name: Tool registration smoke
+        run: node test/harness.mjs
+      - name: API registration smoke
+        run: node test/api-harness.mjs

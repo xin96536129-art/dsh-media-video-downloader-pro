@@ -1,0 +1,2351 @@
+/**
+ * dsh-media-video-downloader-pro —— 浏览器半侧（手写 __ModuleLoader__ bundle，无构建步骤）
+ *
+ * 面板只做下载（理解由会话里的 video_lens 工具负责）。
+ * UI：「Quiet Workbench」——宽屏左工作区（解析→选择→下载）/ 右活动区（队列+已下载），
+ * 窄屏单栏；设置是面板内子视图。颜色全部走宿主 --dsw-alias-* token，明暗主题自动成立。
+ *
+ * 两条硬规矩：工厂自带 module.exports；任何异常都吞掉，不能拖垮启动。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-media-video-downloader-pro',
+  factory: function (require) {
+    var module = { exports: {} }
+
+    var React = null
+    try { React = require('react') } catch (error) { React = null }
+
+    var h = React ? React.createElement : null
+    var useState = React ? React.useState : null
+    var useEffect = React ? React.useEffect : null
+    var useRef = React ? React.useRef : null
+
+    var NS = 'dsh-media-video-downloader-pro'
+    var API = '/api/video-lens'
+
+    if (!React || !h) {
+      module.exports = { name: NS, inject: ['slots', 'locale'], apply: function () { } }
+      return module.exports
+    }
+
+    // =====================================================================
+    // 文案：优先 ctx.locale（register + bind），找不到时回落到内置中文
+    // =====================================================================
+
+    var T = {
+      title: '视频下载',
+      subtitle: '粘链接 → 选画质与素材 → 存本地（所有会话共享）',
+      settings: '设置',
+      clearUrl: '清空链接',
+      backToDownload: '返回下载',
+      retry: '重试',
+      refresh: '刷新',
+      loading: '加载中…',
+      save: '保存',
+      saving: '保存中…',
+      saved: '已保存',
+      apply: '应用',
+      applying: '应用中…',
+      saveFailed: '保存失败',
+      stepParse: '解析链接',
+      stepPick: '选择素材',
+      stepPickAudio: '选择音频与素材',
+      stepPickExtras: '选择附加素材',
+      stepPickImages: '选择图文图片',
+      urlLabel: '视频 / 图文链接',
+      urlPlaceholder: '粘贴链接，或整段分享文案…',
+      urlHint: '支持 B站、抖音、小红书、YouTube 等；可直接粘贴整段分享文案，会自动提取其中的链接。',
+      parse: '解析',
+      parsing: '解析中…',
+      needUrl: '先粘一条链接',
+      noUrlInText: '没有找到链接：请粘贴包含 http(s) 链接的分享文案，或只粘贴链接本身。',
+      parseFailed: '解析失败',
+      parsingTitle: '正在识别标题与素材…',
+      parsingHint: '可能需要几秒；不同站点速度不同。',
+      showDetails: '查看详细错误',
+      emptyTitle: '粘贴链接开始',
+      emptyDesc: '支持 B站、抖音、小红书、YouTube 等视频与图文链接。',
+      emptyScope: '这里只负责下载；想让 AI 看懂内容，把链接发到会话里说「理解这个视频」就行。',
+      sourceBilibili: '哔哩哔哩',
+      sourceDouyin: '抖音',
+      sourceXhs: '小红书',
+      sourceYtdlp: 'yt-dlp',
+      sourceBrowser: '网页',
+      sourceUnknown: '其他来源',
+      kindVideo: '视频作品',
+      kindImages: '图文作品',
+      kindAudio: '纯音频',
+      noVideo: '这条链接没有视频（图文作品）',
+      untitled: '未命名',
+      coverAlt: '作品封面',
+      imageAlt: '第 {n} 张图片',
+      avatarAlt: '作者头像',
+      selectedVideo: '视频',
+      videoLabel: '视频',
+      selectedAudio: '仅音频 MP3',
+      selectedExtraAudio: '另存音轨',
+      selectedExtraMp3: '另存音轨 MP3',
+      selectedCover: '封面',
+      selectedImages: '{n} 张图片',
+      selectedAvatar: '头像',
+      selectedPrefix: '已选',
+      nothingSelected: '还未选择任何素材',
+      selectAtLeast: '至少选择一项要下载的内容',
+      modeAudio: '仅音频（MP3）',
+      modeNone: '不下载视频',
+      modeNoneHint: '已跳过视频；可在下方勾选封面、图文图片或头像。',
+      modeAudioHint: '只保存音轨并转为 MP3；缺少 ffmpeg 时可能保存为 M4A。',
+      modeAudioFfmpegWarn: '当前 ffmpeg 不可用，MP3 可能保存为 M4A。',
+      pureAudioHint: '这是纯音频来源，将下载为 MP3。',
+      quality: '视频画质',
+      qualityHint: '默认选推荐档位',
+      qualityCount: '{n} 档',
+      recommended: '推荐',
+      vip: '会员',
+      advancedOptions: '高级选项',
+      advancedOptionsHint: '帧率 / 编码（默认自动）',
+      fpsLabel: '帧率',
+      codecLabel: '编码',
+      autoRecommended: '自动（推荐）',
+      fpsUnavailable: '平台未提供帧率信息',
+      codecUnavailable: '平台未提供编码信息',
+      moreQualities: '更多画质（{n}）',
+      lessQualities: '收起画质',
+      audioTrack: '音轨',
+      audioTrackHintVideo: '随视频合并',
+      audioTrackHintAudio: '转为 MP3',
+      extraAudio: '另存一份音轨',
+      toMp3: '转 MP3',
+      toMp3Hint: '需先勾选「另存一份音轨」才能转 MP3。',
+      images: '图文图片',
+      imagesSelected: '已选 {n} / {total}',
+      selectAll: '全选',
+      clearAll: '清空',
+      showAllImages: '展开全部 {n} 张',
+      collapseImages: '收起图片',
+      selectImage: '选择第 {n} 张图片',
+      attachments: '附加素材',
+      covers: '封面',
+      avatar: '作者头像',
+      downloadMode: '下载方式',
+      modeVideo: '视频',
+      download: '开始下载',
+      submitting: '正在提交…',
+      submitted: '已加入下载队列',
+      submitFailed: '提交失败',
+      downloadQueue: '下载队列',
+      queueEmptyTitle: '还没有下载任务',
+      queueEmptyDesc: '解析链接并选好素材后，这里会显示下载进度。',
+      queueLoadFailed: '下载队列加载失败',
+      queueRunningCount: '{n} 进行中',
+      jobRunning: '下载中',
+      jobDone: '完成',
+      jobDonePartial: '部分完成',
+      jobError: '失败',
+      jobCanceled: '已取消',
+      cancel: '取消',
+      canceling: '正在取消…',
+      cancelFailed: '取消失败：任务可能已结束',
+      retryJob: '重试',
+      retryFailed: '重新提交失败',
+      itemsProgress: '{done} / {total} 项',
+      itemsFailed: '{n} 项失败',
+      showItems: '查看 {n} 项明细',
+      hideItems: '收起明细',
+      progressLabel: '{title} 的进度',
+      itemWorking: '进行中',
+      itemMerging: '合并中…',
+      itemError: '失败',
+      history: '已下载',
+      historyCount: '共 {n} 个',
+      showMoreHistory: '显示更多（剩余 {n}）',
+      historyEmptyTitle: '还没有下载文件',
+      historyEmptyDesc: '下载完成后会出现在这里。',
+      historyLoadFailed: '已下载列表加载失败',
+      today: '今天',
+      yesterday: '昨天',
+      earlier: '更早',
+      justNow: '刚刚',
+      minutesAgo: '{n} 分钟前',
+      hoursAgo: '{n} 小时前',
+      open: '打开',
+      opening: '打开中…',
+      openFailed: '打开失败',
+      settingsTitle: '设置',
+      settingsDesc: '设置保存在本机；修改后立即生效。',
+      sectionSaveNetwork: '保存与网络',
+      saveDir: '保存目录',
+      saveDirHint: '绝对路径；下载完成后「已下载」会扫描这个目录。',
+      saveDirPlaceholder: '输入保存目录的绝对路径',
+      saveDirRequired: '保存目录不能为空',
+      saveDirNotSet: '尚未设置保存路径',
+      changeSaveDir: '更改',
+      changeSaveDirLabel: '更改保存路径',
+      pickingFolder: '正在选择…',
+      pickerUnavailable: '无法打开系统文件夹选择器，请手动输入路径',
+      proxy: '代理',
+      proxyHint: '留空使用系统代理；仅影响 yt-dlp 与部分下载。',
+      proxyNone: '未配置（留空使用系统代理）',
+      proxyOnline: '在线',
+      proxyOffline: '未监听',
+      proxySystem: '系统代理',
+      statusLoading: '读取中…',
+      sectionCookies: 'Cookie 与登录',
+      cookieFile: 'Cookie 文件',
+      cookieFileHint: 'Netscape 格式；留空则不用文件 Cookie。',
+      cookieFilePlaceholder: 'C:/Users/you/cookies.txt',
+      browserCookie: '从浏览器读取 Cookie',
+      browserCookieHint: '仅 yt-dlp 生效；切换会清空上方的 Cookie 文件设置。',
+      browserNone: '不使用',
+      sectionLogin: 'B 站账号',
+      loggedIn: '已登录：{name}',
+      loggedOut: '未登录（匿名最高 480P）',
+      loginLoading: '读取登录状态…',
+      loginFailed: '登录失败',
+      qrStart: '扫码登录',
+      qrRegenerate: '重新生成',
+      qrHint: '用 B 站 App 扫码',
+      qrWaiting: '等待扫码…',
+      qrScanned: '已扫码，请在手机上确认',
+      qrExpired: '二维码已过期',
+      qrOk: '登录成功',
+      qrStarting: '生成二维码…',
+      qrFailed: '二维码生成失败',
+      qrAlt: 'B 站登录二维码',
+      pasteCookie: '或粘贴 Cookie（SESSDATA=…）',
+      pasteCookiePlaceholder: 'SESSDATA=…',
+      saveCookie: '保存 Cookie',
+      cookieSaving: '校验中…',
+      cookieInvalid: 'Cookie 无效或已过期',
+      cookieEmpty: '请先粘贴 Cookie',
+      logout: '退出登录',
+      loggingOut: '退出中…',
+      loginSuccess: '登录成功',
+      sectionEngine: '引擎状态',
+      ytdlp: 'yt-dlp',
+      ffmpeg: 'ffmpeg',
+      ready: '就绪',
+      notReady: '不可用',
+      engineNote: '抖音 / 小红书无需登录（原生解析）；B 站高清需要登录。',
+      stateLoadFailed: '状态加载失败',
+      settingsLoadFailed: '设置加载失败',
+    }
+
+    var T_EN = {
+      title: 'Video Download',
+      subtitle: 'Paste a link · Pick quality & extras · Save locally (shared across sessions)',
+      settings: 'Settings',
+      clearUrl: 'Clear link',
+      backToDownload: 'Back to download',
+      retry: 'Retry',
+      refresh: 'Refresh',
+      loading: 'Loading…',
+      save: 'Save',
+      saving: 'Saving…',
+      saved: 'Saved',
+      apply: 'Apply',
+      applying: 'Applying…',
+      saveFailed: 'Save failed',
+      stepParse: 'Parse link',
+      stepPick: 'Choose assets',
+      stepPickAudio: 'Audio & extras',
+      stepPickExtras: 'Choose extras',
+      stepPickImages: 'Choose images',
+      urlLabel: 'Video / image-post link',
+      urlPlaceholder: 'Paste a link or a share message…',
+      urlHint: 'Supports Bilibili, Douyin, Xiaohongshu, YouTube and more. You can paste a whole share message — the link is extracted automatically.',
+      parse: 'Parse',
+      parsing: 'Parsing…',
+      needUrl: 'Paste a link first',
+      noUrlInText: 'No link found. Paste a share message containing an http(s) link, or paste the link itself.',
+      parseFailed: 'Could not parse',
+      parsingTitle: 'Reading title and assets…',
+      parsingHint: 'This can take a few seconds; some sites are slower.',
+      showDetails: 'Show error details',
+      emptyTitle: 'Start with a link',
+      emptyDesc: 'Paste a Bilibili, Douyin, Xiaohongshu, YouTube or other video / image-post link.',
+      emptyScope: 'This panel only downloads. To have the AI understand the content, send the link in chat and ask it to explain the video.',
+      sourceBilibili: 'Bilibili',
+      sourceDouyin: 'Douyin',
+      sourceXhs: 'Xiaohongshu',
+      sourceYtdlp: 'yt-dlp',
+      sourceBrowser: 'Web page',
+      sourceUnknown: 'Other source',
+      kindVideo: 'Video',
+      kindImages: 'Image post',
+      kindAudio: 'Audio only',
+      noVideo: 'This link has no video (image post)',
+      untitled: 'Untitled',
+      coverAlt: 'Cover image',
+      imageAlt: 'Image {n}',
+      avatarAlt: 'Author avatar',
+      selectedVideo: 'Video',
+      videoLabel: 'Video',
+      selectedAudio: 'Audio MP3',
+      selectedExtraAudio: 'extra audio',
+      selectedExtraMp3: 'extra MP3',
+      selectedCover: 'cover',
+      selectedImages: '{n} images',
+      selectedAvatar: 'avatar',
+      selectedPrefix: 'Selected',
+      nothingSelected: 'Nothing selected yet',
+      selectAtLeast: 'Select at least one item to download',
+      modeAudio: 'Audio only (MP3)',
+      modeNone: 'Skip video',
+      modeNoneHint: 'Video skipped. Pick a cover, images or avatar below.',
+      modeAudioHint: 'Only the audio track will be saved as MP3; without ffmpeg it may be M4A.',
+      modeAudioFfmpegWarn: 'ffmpeg is unavailable; MP3 may be saved as M4A.',
+      pureAudioHint: 'This is an audio-only source; it will be saved as MP3.',
+      quality: 'Video quality',
+      qualityHint: 'Recommended option selected by default',
+      qualityCount: '{n} options',
+      recommended: 'Recommended',
+      vip: 'VIP',
+      advancedOptions: 'Advanced options',
+      advancedOptionsHint: 'Frame rate / codec (Auto by default)',
+      fpsLabel: 'Frame rate',
+      codecLabel: 'Codec',
+      autoRecommended: 'Auto (recommended)',
+      fpsUnavailable: 'The platform provides no frame-rate metadata',
+      codecUnavailable: 'The platform provides no codec metadata',
+      moreQualities: 'More qualities ({n})',
+      lessQualities: 'Show fewer',
+      audioTrack: 'Audio track',
+      audioTrackHintVideo: 'Mux with video',
+      audioTrackHintAudio: 'Convert to MP3',
+      extraAudio: 'Also save a separate audio track',
+      toMp3: 'Convert to MP3',
+      toMp3Hint: 'Select "Also save a separate audio track" before converting to MP3.',
+      images: 'Image post',
+      imagesSelected: '{n} of {total} selected',
+      selectAll: 'Select all',
+      clearAll: 'Clear',
+      showAllImages: 'Show all {n} images',
+      collapseImages: 'Show fewer',
+      selectImage: 'Select image {n}',
+      attachments: 'Extras',
+      covers: 'Cover',
+      avatar: 'Author avatar',
+      downloadMode: 'Download as',
+      modeVideo: 'Video',
+      download: 'Start download',
+      submitting: 'Submitting…',
+      submitted: 'Added to download queue',
+      submitFailed: 'Could not start download',
+      downloadQueue: 'Download queue',
+      queueEmptyTitle: 'No downloads yet',
+      queueEmptyDesc: 'Parsed links with chosen assets will show progress here.',
+      queueLoadFailed: 'Could not load the download queue',
+      queueRunningCount: '{n} running',
+      jobRunning: 'Downloading',
+      jobDone: 'Done',
+      jobDonePartial: 'Partially done',
+      jobError: 'Failed',
+      jobCanceled: 'Canceled',
+      cancel: 'Cancel',
+      canceling: 'Canceling…',
+      cancelFailed: 'Could not cancel: the task may have finished',
+      retryJob: 'Retry',
+      retryFailed: 'Could not submit again',
+      itemsProgress: '{done} / {total} items',
+      itemsFailed: '{n} failed',
+      showItems: 'Show {n} items',
+      hideItems: 'Hide items',
+      progressLabel: 'Progress for {title}',
+      itemWorking: 'Working',
+      itemMerging: 'Muxing…',
+      itemError: 'Failed',
+      history: 'Downloads',
+      historyCount: '{n} files',
+      showMoreHistory: 'Show more ({n} left)',
+      historyEmptyTitle: 'No downloaded files yet',
+      historyEmptyDesc: 'Finished downloads will appear here.',
+      historyLoadFailed: 'Could not load downloads',
+      today: 'Today',
+      yesterday: 'Yesterday',
+      earlier: 'Earlier',
+      justNow: 'Just now',
+      minutesAgo: '{n} min ago',
+      hoursAgo: '{n} h ago',
+      open: 'Open',
+      opening: 'Opening…',
+      openFailed: 'Could not open',
+      settingsTitle: 'Settings',
+      settingsDesc: 'Settings are stored locally and apply immediately.',
+      sectionSaveNetwork: 'Saving & network',
+      saveDir: 'Save folder',
+      saveDirHint: 'Absolute path. The Downloads list scans this folder.',
+      saveDirPlaceholder: 'Absolute folder path',
+      saveDirRequired: 'Save folder cannot be empty',
+      saveDirNotSet: 'No save folder yet',
+      changeSaveDir: 'Change',
+      changeSaveDirLabel: 'Change folder',
+      pickingFolder: 'Opening…',
+      pickerUnavailable: 'Could not open the folder picker. Enter the path manually.',
+      proxy: 'Proxy',
+      proxyHint: 'Leave empty to use the system proxy; affects yt-dlp and some downloads.',
+      proxyNone: 'Not set (using system proxy if present)',
+      proxyOnline: 'Online',
+      proxyOffline: 'Not reachable',
+      proxySystem: 'System proxy',
+      statusLoading: 'Loading…',
+      sectionCookies: 'Cookies & sign-in',
+      cookieFile: 'Cookie file',
+      cookieFileHint: 'Netscape format; leave empty to not use a file.',
+      cookieFilePlaceholder: 'C:/Users/you/cookies.txt',
+      browserCookie: 'Read cookies from browser',
+      browserCookieHint: 'yt-dlp only; switching clears the cookie file above.',
+      browserNone: 'Do not use',
+      sectionLogin: 'Bilibili account',
+      loggedIn: 'Signed in: {name}',
+      loggedOut: 'Not signed in (480P max anonymously)',
+      loginLoading: 'Reading sign-in status…',
+      loginFailed: 'Sign-in failed',
+      qrStart: 'Sign in with QR',
+      qrRegenerate: 'Generate again',
+      qrHint: 'Scan with the Bilibili app',
+      qrWaiting: 'Waiting for scan…',
+      qrScanned: 'Scanned — confirm on your phone',
+      qrExpired: 'QR code expired',
+      qrOk: 'Signed in',
+      qrStarting: 'Generating QR code…',
+      qrFailed: 'Could not generate QR code',
+      qrAlt: 'Bilibili sign-in QR code',
+      pasteCookie: 'Or paste a Cookie (SESSDATA=…)',
+      pasteCookiePlaceholder: 'SESSDATA=…',
+      saveCookie: 'Save Cookie',
+      cookieSaving: 'Checking…',
+      cookieInvalid: 'Cookie is invalid or expired',
+      cookieEmpty: 'Paste a Cookie first',
+      logout: 'Sign out',
+      loggingOut: 'Signing out…',
+      loginSuccess: 'Signed in',
+      sectionEngine: 'Engines',
+      ytdlp: 'yt-dlp',
+      ffmpeg: 'ffmpeg',
+      ready: 'Ready',
+      notReady: 'Unavailable',
+      engineNote: 'Douyin / Xiaohongshu need no login (native). Bilibili HD needs sign-in.',
+      stateLoadFailed: 'Could not load status',
+      settingsLoadFailed: 'Could not load settings',
+    }
+
+    var DICTS = { zh: T, en: T_EN }
+    var boundT = null
+
+    function bindLocale(ctx) {
+      try {
+        if (!ctx || !ctx.locale) return
+        if (typeof ctx.locale.register === 'function') {
+          var dispose = ctx.locale.register(NS, DICTS)
+          if (typeof ctx.effect === 'function') {
+            try {
+              ctx.effect(function () { return typeof dispose === 'function' ? dispose : function () { } }, 'dsh-media-video-downloader-pro: locale')
+            } catch (e) { /* ignore */ }
+          }
+        }
+        if (typeof ctx.locale.bind === 'function') boundT = ctx.locale.bind(NS)
+      } catch (e) { boundT = null }
+    }
+
+    function t(key, vars) {
+      var s = null
+      if (boundT) {
+        try {
+          var v = boundT(key, vars)
+          if (typeof v === 'string' && v && v !== key) s = v
+        } catch (e) { /* ignore */ }
+      }
+      if (s == null) s = T[key]
+      if (typeof s !== 'string') return key
+      if (vars) {
+        for (var k in vars) {
+          if (Object.prototype.hasOwnProperty.call(vars, k)) s = s.split('{' + k + '}').join(String(vars[k]))
+        }
+      }
+      return s
+    }
+
+    // =====================================================================
+    // 图标（自绘 inline SVG，统一 1.75 描边 / currentColor；不引图标包）
+    // =====================================================================
+
+    var ICON_PATHS = {
+      link: ['M10 13a5 5 0 0 0 7.07 0l2-2a5 5 0 0 0-7.07-7.07l-1 1', 'M14 11a5 5 0 0 0-7.07 0l-2 2a5 5 0 0 0 7.07 7.07l1-1'],
+      download: ['M12 3v12', 'M7 10l5 5 5-5', 'M5 21h14'],
+      video: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M10 9l5 3-5 3z'],
+      music: ['M9 18V5l12-2v13', 'M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3z', 'M21 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z'],
+      image: ['M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M21 15l-5-5L5 21'],
+      user: ['M20 21a8 8 0 0 0-16 0', 'M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+      folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+      sliders: ['M4 6h9', 'M17 6h3', 'M15 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M4 12h3', 'M11 12h9', 'M9 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M4 18h9', 'M17 18h3', 'M15 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
+      refresh: ['M20 12a8 8 0 1 1-2.3-5.6', 'M20 4v5h-5'],
+      x: ['M6 6l12 12', 'M18 6L6 18'],
+      check: ['M5 12l4.5 4.5L19 7'],
+      alert: ['M12 3l10 18H2L12 3z', 'M12 9v5', 'M12 17.5v.5'],
+      arrowLeft: ['M19 12H5', 'M11 18l-6-6 6-6'],
+      chevronDown: ['M6 9l6 6 6-6'],
+      chevronUp: ['M6 15l6-6 6 6'],
+      info: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M12 11v5', 'M12 7.5v.5'],
+      file: ['M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z', 'M14 3v6h6'],
+    }
+
+    function icon(name, size) {
+      var d = ICON_PATHS[name] || ICON_PATHS.info
+      var s = size || 16
+      return h('svg', {
+        className: 'vlens-ico', width: s, height: s, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': 'true', focusable: 'false',
+      }, d.map(function (p, i) { return h('path', { key: i, d: p }) }))
+    }
+
+    // =====================================================================
+    // 基础工具
+    // =====================================================================
+
+    function post(route, body) {
+      return fetch(API + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(function (r) { return r.json() })
+    }
+    function getJson(route) { return fetch(API + route).then(function (r) { return r.json() }) }
+
+    function fmtDur(sec) {
+      var s = Math.max(0, Math.floor(Number(sec) || 0))
+      if (s >= 3600) return String(Math.floor(s / 3600)) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
+      return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
+    }
+    function fmtSize(b) {
+      var v = Number(b) || 0
+      if (v <= 0) return ''
+      var u = ['B', 'KB', 'MB', 'GB'], i = 0
+      while (v >= 1024 && i < u.length - 1) { v /= 1024; i += 1 }
+      return v.toFixed(v >= 100 || i === 0 ? 0 : 1) + ' ' + u[i]
+    }
+    function imgUrl(u) { return API + '/image?url=' + encodeURIComponent(u) }
+    function pad2(n) { return String(n).padStart(2, '0') }
+    function textOrEmpty(v) { return v === null || v === undefined ? '' : String(v) }
+
+    function sourceLabel(source) {
+      if (source === 'bilibili') return t('sourceBilibili')
+      if (source === 'douyin') return t('sourceDouyin')
+      if (source === 'xhs') return t('sourceXhs')
+      if (source === 'ytdlp') return t('sourceYtdlp')
+      if (source === 'browser') return t('sourceBrowser')
+      return source ? String(source) : t('sourceUnknown')
+    }
+
+    /**
+     * 从整段分享文案里提取第一个链接（抖音/小红书等复制分享得到的文本常带标题、表情与口令）。
+     * 支持带 scheme 的 http(s) 链接，以及常见站点缺省 scheme 的链接（自动补 https://）。
+     */
+    function extractUrl(text) {
+      var raw = String(text || '').trim()
+      if (!raw) return ''
+      var found = ''
+      var m = raw.match(/https?:\/\/[^\s<>"'\u0080-\uffff]+/i)
+      if (m) found = m[0]
+      if (!found) {
+        var m2 = raw.match(/((?:[a-z0-9-]+\.)*(?:douyin\.com|iesdouyin\.com|bilibili\.com|b23\.tv|xiaohongshu\.com|xhslink\.com|youtube\.com|youtu\.be|tiktok\.com)\/[^\s<>"'\u0080-\uffff]+)/i)
+        if (m2) found = 'https://' + m2[1]
+      }
+      if (!found) return ''
+      return found.replace(/[)\].,;!?]+$/g, '')
+    }
+
+    function dirOf(rel) {
+      var p = String(rel || '').replace(/\\/g, '/')
+      var i = p.lastIndexOf('/')
+      return i > 0 ? p.slice(0, i) : ''
+    }
+    function extOf(name) { var m = /\.([a-z0-9]+)$/i.exec(String(name || '')); return m ? m[1].toLowerCase() : '' }
+    function fileKind(name) {
+      var e = extOf(name)
+      if (['mp4', 'mkv', 'webm', 'mov', 'flv', 'ts', 'm4v'].indexOf(e) >= 0) return 'video'
+      if (['mp3', 'm4a', 'wav', 'flac', 'aac', 'ogg', 'opus'].indexOf(e) >= 0) return 'audio'
+      if (['jpg', 'jpeg', 'png', 'webp', 'gif'].indexOf(e) >= 0) return 'image'
+      return 'file'
+    }
+    function dayGroup(iso) {
+      var d = new Date(iso)
+      if (isNaN(d.getTime())) return 'earlier'
+      var now = new Date()
+      var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+      if (d.getTime() >= startToday) return 'today'
+      if (d.getTime() >= startToday - 86400000) return 'yesterday'
+      return 'earlier'
+    }
+    function historyGroups(items) {
+      var buckets = { today: [], yesterday: [], earlier: [] }
+      for (var i = 0; i < items.length; i++) buckets[dayGroup(items[i].mtime)].push(items[i])
+      var out = []
+      if (buckets.today.length) out.push({ key: 'today', label: t('today'), items: buckets.today })
+      if (buckets.yesterday.length) out.push({ key: 'yesterday', label: t('yesterday'), items: buckets.yesterday })
+      if (buckets.earlier.length) out.push({ key: 'earlier', label: t('earlier'), items: buckets.earlier })
+      return out
+    }
+    function fmtHistoryTime(iso) {
+      var d = new Date(iso)
+      if (isNaN(d.getTime())) return ''
+      var now = new Date()
+      var diff = now.getTime() - d.getTime()
+      if (diff < 60000) return t('justNow')
+      if (diff < 3600000) return t('minutesAgo', { n: Math.max(1, Math.round(diff / 60000)) })
+      if (diff < 86400000) return t('hoursAgo', { n: Math.max(1, Math.round(diff / 3600000)) })
+      var hhmm = pad2(d.getHours()) + ':' + pad2(d.getMinutes())
+      var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+      if (d.getTime() >= startToday - 86400000) return t('yesterday') + ' ' + hhmm
+      return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hhmm
+    }
+
+    /** 图片加载失败 → 占位（不展示 broken image）。 */
+    function SafeImg(props) {
+      var st = useState(false)
+      var failed = st[0]
+      var setFailed = st[1]
+      if (failed) {
+        return h('span', { className: props.fallbackClass || 'vlens-img-fallback', 'aria-hidden': 'true' }, icon('image', props.iconSize || 16))
+      }
+      return h('img', {
+        src: props.src, alt: props.alt || '', className: props.className || 'vlens-img', loading: 'lazy',
+        onError: function () { setFailed(true) },
+      })
+    }
+
+    // =====================================================================
+    // 选择 / 进度纯函数
+    // =====================================================================
+
+    /** 把候选流按 group 分成画质主卡；保持后端返回的顺序（首组=推荐）。 */
+    function qualityGroups(videos) {
+      var groups = []
+      var byKey = {}
+      var list = videos || []
+      for (var i = 0; i < list.length; i++) {
+        var v = list[i] || {}
+        var key = v.group !== undefined && v.group !== null && v.group !== ''
+          ? String(v.group)
+          : String(v.qn !== undefined ? v.qn : (v.height !== undefined ? v.height : i))
+        var g = byKey[key]
+        if (!g) {
+          g = { key: key, label: v.groupLabel || v.label || t('videoLabel'), variants: [] }
+          byKey[key] = g
+          groups.push(g)
+        }
+        g.variants.push(v)
+      }
+      return groups
+    }
+
+    function fpsValues(variants) {
+      var out = []
+      var list = variants || []
+      for (var i = 0; i < list.length; i++) {
+        var f = Number(list[i].fps) || 0
+        if (f > 0 && out.indexOf(f) < 0) out.push(f)
+      }
+      out.sort(function (a, b) { return b - a })
+      return out
+    }
+
+    function codecValues(variants) {
+      var out = []
+      var list = variants || []
+      for (var i = 0; i < list.length; i++) {
+        var c = String(list[i].codec || '')
+        if (c && out.indexOf(c) < 0) out.push(c)
+      }
+      return out
+    }
+
+    /** 在组内按帧率/编码偏好取候选；不匹配时自动回退到该组推荐项。 */
+    function pickVariant(variants, fps, codec) {
+      var list = variants || []
+      var pool = list
+      var wantFps = fps && fps !== 'auto' ? Number(fps) : 0
+      var wantCodec = codec && codec !== 'auto' ? String(codec) : ''
+      if (wantFps > 0) {
+        var pf = []
+        for (var i = 0; i < pool.length; i++) if ((Number(pool[i].fps) || 0) === wantFps) pf.push(pool[i])
+        if (pf.length) pool = pf
+      }
+      if (wantCodec) {
+        var pc = []
+        for (var j = 0; j < pool.length; j++) if (String(pool[j].codec || '') === wantCodec) pc.push(pool[j])
+        if (pc.length) pool = pc
+      }
+      return pool[0] || list[0] || null
+    }
+
+    /** 根据 info + 客户端 pick 状态，算出真正发给 /download 的 pick、已选摘要和可用模式。 */
+    function buildSelection(info, p) {
+      var assets = (info && info.assets) || {}
+      var videos = assets.videos || []
+      var audios = assets.audios || []
+      var covers = assets.covers || []
+      var images = assets.images || []
+      var source = (info && info.source) || ''
+      var hasVideo = videos.length > 0
+      var supportsAudio = source === 'bilibili' || source === 'ytdlp'
+      var pureAudio = !hasVideo && Boolean(info && info.hasAudio)
+      var hasAttachments = covers.length > 0 || images.length > 0 || Boolean(assets.avatar)
+      var modes = []
+      if (hasVideo) {
+        modes.push('video')
+        if (supportsAudio) modes.push('audio')
+        if (hasAttachments) modes.push('none')
+      } else if (pureAudio) {
+        modes.push('audio')
+      }
+      var mode = p.mode
+      if (modes.indexOf(mode) < 0) mode = modes[0] || 'none'
+      var groups = qualityGroups(videos)
+      var selectedGroup = groups[0] || null
+      for (var gi = 0; gi < groups.length; gi++) {
+        if (String(groups[gi].key) === String(p.group)) { selectedGroup = groups[gi]; break }
+      }
+      var pick = {}
+      var summary = []
+      var selectedVariant = null
+      if (mode === 'video') {
+        var v = selectedGroup ? pickVariant(selectedGroup.variants, p.fps, p.codec) : null
+        if (v) {
+          selectedVariant = v
+          pick.videoId = v.id
+          pick.videoQn = v.qn !== undefined ? v.qn : v.height
+          var title = (selectedGroup && selectedGroup.label) || v.groupLabel || v.label || t('videoLabel')
+          var detail = ''
+          if (Number(v.fps) > 0) detail += ' · ' + v.fps + 'fps'
+          if (v.codec) detail += ' · ' + v.codec
+          summary.push(t('selectedVideo') + ' ' + title + detail)
+        }
+      } else if (mode === 'audio') {
+        pick.audio = true
+        pick.audioMp3 = true
+        if (p.audioId) pick.audioId = p.audioId
+        summary.push(t('selectedAudio'))
+      }
+      // 视频模式也始终带上选中的音轨：后端视频路径按 pick.audioId 合流（不是只有“另存音轨”才用）。
+      if (mode === 'video' && audios.length && p.audioId) pick.audioId = p.audioId
+      if (mode === 'video' && audios.length && (p.extraAudio || p.audioMp3)) {
+        pick.audio = true
+        if (p.audioMp3) pick.audioMp3 = true
+        summary.push(p.audioMp3 ? t('selectedExtraMp3') : t('selectedExtraAudio'))
+      }
+      var coverIds = []
+      var wantedCovers = p.coverIds || []
+      for (var ci = 0; ci < wantedCovers.length; ci++) {
+        for (var cj = 0; cj < covers.length; cj++) {
+          if (covers[cj].id === wantedCovers[ci]) { coverIds.push(wantedCovers[ci]); break }
+        }
+      }
+      if (coverIds.length) {
+        pick.cover = true
+        pick.coverIds = coverIds
+        summary.push(t('selectedCover') + (coverIds.length > 1 ? ' ' + coverIds.length : ''))
+      }
+      var imageIds = []
+      var wantedImages = p.imageIds || []
+      for (var ii = 0; ii < wantedImages.length; ii++) {
+        for (var ij = 0; ij < images.length; ij++) {
+          if (images[ij].id === wantedImages[ii]) { imageIds.push(wantedImages[ii]); break }
+        }
+      }
+      if (imageIds.length) {
+        pick.imageIds = imageIds
+        summary.push(t('selectedImages', { n: imageIds.length }))
+      }
+      if (p.avatar && assets.avatar) { pick.avatar = true; summary.push(t('selectedAvatar')) }
+      var hasAny = (mode === 'video' && pick.videoQn !== undefined) || Boolean(pick.audio || pick.audioMp3)
+        || coverIds.length > 0 || imageIds.length > 0 || Boolean(pick.avatar)
+      return {
+        pick: pick, hasAny: hasAny, summary: summary, mode: mode, modes: modes,
+        hasVideo: hasVideo, supportsAudio: supportsAudio, pureAudio: pureAudio,
+        videos: videos, audios: audios, covers: covers, images: images,
+        groups: groups, selectedGroup: selectedGroup, selectedVariant: selectedVariant,
+        fpsOptions: fpsValues(selectedGroup ? selectedGroup.variants : []),
+        codecOptions: codecValues(selectedGroup ? selectedGroup.variants : []),
+      }
+    }
+
+    function jobStats(job) {
+      var items = job.items || []
+      var done = 0, error = 0, working = 0
+      var received = 0, total = 0, hasTotal = false
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i]
+        if (it.status === 'done') done += 1
+        else if (it.status === 'error') error += 1
+        else working += 1
+        var parts = it.parts || []
+        for (var j = 0; j < parts.length; j++) {
+          received += Number(parts[j].received) || 0
+          var tt = Number(parts[j].total) || 0
+          total += tt
+          if (tt > 0) hasTotal = true
+        }
+      }
+      var pct = null
+      if (job.status === 'done') pct = 100
+      else if (hasTotal && total > 0) pct = Math.min(100, Math.max(0, Math.round(received / total * 100)))
+      var indeterminate = job.status === 'running' && pct === null
+      return { items: items, done: done, error: error, working: working, total: items.length, pct: pct, indeterminate: indeterminate }
+    }
+
+    // =====================================================================
+    // 样式（全部 .vlens-* 命名空间；颜色只用 --dsw-alias-* / color-mix / transparent）
+    // =====================================================================
+
+    var CSS = `
+.vlens-root { display:flex; flex-direction:column; height:100%; min-height:0; color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-base); font-family:inherit; font-size:13px; line-height:1.5; position:relative;
+  --vlens-accent:var(--dsw-alias-state-business-primary);
+  --vlens-on-accent:var(--dsw-alias-label-primary-foreground);
+  --vlens-primary-fill:color-mix(in srgb, var(--dsw-alias-button-info-fill) 84%, var(--dsw-alias-label-primary));
+  --vlens-primary-hover:color-mix(in srgb, var(--dsw-alias-button-info-fill) 76%, var(--dsw-alias-label-primary));
+  --vlens-link:color-mix(in srgb, var(--vlens-accent) 80%, var(--dsw-alias-label-primary));
+  --vlens-error:color-mix(in srgb, var(--dsw-alias-state-error-primary) 86%, var(--dsw-alias-label-primary));
+  --vlens-warn-text:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 60%, var(--dsw-alias-label-primary));
+  --vlens-success-text:color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-label-primary));
+  --vlens-surface:var(--dsw-alias-card-fill);
+  --vlens-border:color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+  --vlens-border-strong:color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); }
+.vlens-root *, .vlens-root *::before, .vlens-root *::after { box-sizing:border-box; }
+.vlens-root button, .vlens-root input, .vlens-root select, .vlens-root textarea { font:inherit; }
+.vlens-root button { cursor:pointer; }
+.vlens-root :focus-visible { outline:2px solid var(--vlens-accent); outline-offset:2px; }
+.vlens-ico { display:inline-block; flex:none; vertical-align:-2px; }
+.vlens-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.vlens-inline-loading { display:inline-flex; align-items:center; gap:6px; }
+.vlens-spinner { width:14px; height:14px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:vlens-spin .8s linear infinite; display:inline-block; flex:none; opacity:.85; }
+@keyframes vlens-spin { to { transform:rotate(360deg); } }
+.vlens-skel { background:var(--dsw-alias-bg-layer-2); border-radius:6px; animation:vlens-pulse 1.4s ease-in-out infinite; }
+@keyframes vlens-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
+
+.vlens-head { display:flex; align-items:flex-start; gap:12px; padding:17px 24px 14px; border-bottom:1px solid var(--dsw-alias-border-l1); flex:0 0 auto; background:var(--dsw-alias-bg-base); }
+.vlens-head-main { flex:1; min-width:0; }
+.vlens-title-row { display:flex; align-items:center; gap:9px; min-width:0; }
+.vlens-title-icon { width:30px; height:30px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--vlens-accent) 12%, transparent); color:var(--vlens-accent); flex:none; }
+.vlens-title { margin:0; font-size:18px; font-weight:600; line-height:1.3; letter-spacing:-0.015em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-sub { margin:3px 0 0 39px; font-size:12.5px; color:var(--dsw-alias-label-secondary); line-height:1.4; }
+.vlens-head-actions { display:flex; align-items:center; gap:8px; flex:none; }
+.vlens-body { flex:1; min-height:0; overflow-y:auto; padding:20px 24px 0; }
+.vlens-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr); gap:20px; align-items:start; max-width:1240px; margin:0 auto; padding-bottom:28px; }
+.vlens-col { min-width:0; display:flex; flex-direction:column; gap:16px; }
+.vlens-side { position:sticky; top:0; align-self:start; max-height:calc(100vh - 120px); overflow-y:auto; padding-bottom:4px; scrollbar-gutter:stable; }
+
+.vlens-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 12px; border-radius:8px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font-size:12.5px; font-weight:500; line-height:1; white-space:nowrap; transition:background-color .14s ease, border-color .14s ease, color .14s ease, opacity .14s ease; }
+.vlens-btn:hover:not(:disabled) { background:var(--dsw-alias-interactive-bg-hover); border-color:var(--vlens-border-strong); }
+.vlens-btn:active:not(:disabled) { transform:translateY(.5px); }
+.vlens-btn:disabled { cursor:not-allowed; opacity:.5; }
+.vlens-btn-primary { border-color:transparent; background:var(--vlens-primary-fill); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-label-on-color)); font-weight:600; }
+.vlens-btn-primary:hover:not(:disabled) { background:var(--vlens-primary-hover); border-color:transparent; }
+.vlens-btn-ghost { background:transparent; }
+.vlens-btn-quiet { background:transparent; border-color:transparent; padding:0 8px; min-height:30px; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.vlens-btn-quiet:hover:not(:disabled) { color:var(--dsw-alias-label-primary); background:var(--dsw-alias-interactive-bg-hover); border-color:transparent; }
+.vlens-btn-sm { min-height:30px; padding:0 10px; font-size:11.5px; border-radius:6px; }
+
+.vlens-section-head { display:flex; align-items:center; gap:8px; margin:0 0 10px; }
+.vlens-step { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; background:color-mix(in srgb, var(--vlens-accent) 12%, transparent); color:var(--vlens-link); flex:none; }
+.vlens-section-title { font-size:13.5px; font-weight:600; margin:0; line-height:1.35; }
+.vlens-card { background:var(--vlens-surface); border:1px solid var(--vlens-border); border-radius:12px; padding:16px; min-width:0; box-shadow:0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); }
+.vlens-urlcard { padding:16px; }
+.vlens-urlcard .vlens-section-head { margin-bottom:10px; }
+.vlens-count { font-size:11.5px; color:var(--dsw-alias-label-secondary); font-weight:400; white-space:nowrap; }
+.vlens-field-label { display:block; font-size:12px; font-weight:600; color:var(--dsw-alias-label-secondary); margin:0 0 6px; }
+.vlens-inline { display:flex; gap:8px; align-items:stretch; }
+.vlens-input-wrap { position:relative; flex:1; min-width:0; display:flex; align-items:center; }
+.vlens-input-icon { position:absolute; left:10px; color:var(--dsw-alias-label-secondary); display:inline-flex; pointer-events:none; }
+.vlens-input { width:100%; min-width:0; height:38px; padding:0 12px; border-radius:8px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:13px; outline:none; transition:border-color .14s ease, box-shadow .14s ease; }
+.vlens-input-icon ~ .vlens-input { padding-left:34px; }
+.vlens-url-input { padding-right:36px; }
+.vlens-input-clear { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:26px; height:26px; border:0; background:transparent; color:var(--dsw-alias-label-secondary); border-radius:6px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+.vlens-input-clear:hover { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary); }
+.vlens-input::placeholder { color:var(--dsw-alias-label-secondary); opacity:1; }
+.vlens-input:hover { border-color:var(--vlens-border-strong); }
+.vlens-input:focus { border-color:var(--vlens-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--vlens-accent) 16%, transparent); }
+.vlens-input[aria-invalid="true"] { border-color:var(--dsw-alias-state-error-primary); }
+.vlens-parse-btn { min-height:38px; padding:0 18px; }
+.vlens-hint { margin:6px 0 0; font-size:11.5px; line-height:1.5; color:var(--dsw-alias-label-secondary); }
+.vlens-hint-inline { font-size:11.5px; color:var(--dsw-alias-label-secondary); }
+
+.vlens-guide { border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; padding:22px 20px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; background:color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, transparent); }
+.vlens-guide-icon { width:40px; height:40px; border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); display:flex; align-items:center; justify-content:center; margin-bottom:2px; }
+.vlens-guide-title { font-size:14px; font-weight:600; margin:0; }
+.vlens-guide-desc { font-size:12px; color:var(--dsw-alias-label-secondary); margin:0; max-width:460px; line-height:1.6; }
+.vlens-guide-scope { margin-top:4px; font-size:11.5px; color:var(--dsw-alias-label-secondary); display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; background:var(--dsw-alias-bg-layer-1); border:1px solid var(--dsw-alias-border-l1); max-width:100%; text-align:left; }
+.vlens-skeleton-card { display:flex; gap:12px; align-items:center; margin-top:12px; }
+.vlens-skel-cover { width:112px; height:63px; flex:none; border-radius:8px; }
+.vlens-skel-lines { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+.vlens-skel-line { height:12px; border-radius:4px; }
+.vlens-skel-line.short { width:45%; }
+.vlens-skel-line.mid { width:70%; }
+
+.vlens-alert { display:flex; gap:10px; align-items:flex-start; padding:11px 12px; border-radius:10px; border:1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
+.vlens-alert-icon { color:var(--dsw-alias-state-error-primary); flex:none; margin-top:1px; }
+.vlens-alert-body { min-width:0; flex:1; }
+.vlens-alert-title { font-size:12.5px; font-weight:600; margin:0; }
+.vlens-alert-msg { font-size:12px; margin:3px 0 0; color:var(--dsw-alias-label-secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
+.vlens-alert-details { margin-top:6px; font-size:11.5px; color:var(--dsw-alias-label-secondary); }
+.vlens-alert-details summary { cursor:pointer; color:var(--dsw-alias-label-primary); }
+.vlens-alert-details pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:5px 0 0; font:11.5px/1.5 ui-monospace, Consolas, monospace; max-height:140px; overflow:auto; }
+.vlens-alert-actions { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+
+.vlens-media { display:flex; gap:14px; align-items:flex-start; }
+.vlens-cover { width:112px; height:63px; border-radius:8px; object-fit:cover; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--dsw-alias-border-l1); flex:none; display:block; }
+.vlens-cover-fallback { width:112px; height:63px; border-radius:8px; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--dsw-alias-border-l1); display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); flex:none; }
+.vlens-media-body { flex:1; min-width:0; }
+.vlens-media-title { font-size:15px; font-weight:600; line-height:1.45; margin:0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.vlens-media-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:6px; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.vlens-badge { display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; font-size:11px; line-height:1.5; border:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); white-space:nowrap; }
+.vlens-badge-brand { border-color:color-mix(in srgb, var(--vlens-accent) 35%, transparent); background:color-mix(in srgb, var(--vlens-accent) 10%, transparent); color:var(--dsw-alias-label-primary); }
+.vlens-note-line { display:flex; align-items:center; gap:6px; margin:8px 0 0; font-size:12px; color:var(--dsw-alias-label-secondary); }
+
+.vlens-picker { padding:0; overflow:hidden; margin-top:14px; }
+.vlens-picker-block { padding:14px 16px; border-top:1px solid var(--dsw-alias-border-l1); }
+.vlens-picker-block:first-child { border-top:0; }
+.vlens-block-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+.vlens-block-title { font-size:13px; font-weight:600; margin:0; display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.vlens-block-titlewrap { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.vlens-qgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
+.vlens-qcard { position:relative; display:flex; flex-direction:column; gap:4px; min-width:0; padding:10px 12px; border:1px solid var(--vlens-border); border-radius:10px; background:var(--dsw-alias-bg-layer-2); cursor:pointer; transition:border-color .12s ease, background-color .12s ease, box-shadow .12s ease; }
+.vlens-qcard:hover { border-color:var(--vlens-border-strong); }
+.vlens-qcard.is-on { border-color:var(--vlens-accent); background:color-mix(in srgb, var(--vlens-accent) 9%, var(--dsw-alias-bg-layer-2)); box-shadow:inset 0 0 0 1px var(--vlens-accent); }
+.vlens-qcard .vlens-radio { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
+.vlens-qcard:focus-within { outline:2px solid var(--vlens-link); outline-offset:2px; }
+.vlens-qrow { display:flex; align-items:center; gap:8px; min-width:0; }
+.vlens-qname { display:inline-flex; align-items:baseline; gap:5px; flex-wrap:wrap; min-width:0; color:var(--dsw-alias-label-primary); }
+.vlens-qres { font-size:15px; font-weight:600; letter-spacing:-.01em; line-height:1.3; }
+.vlens-qlabel { font-size:11.5px; font-weight:500; color:var(--dsw-alias-label-secondary); line-height:1.35; }
+.vlens-qcheck { margin-left:auto; width:17px; height:17px; border-radius:50%; border:1.5px solid var(--vlens-border-strong); display:inline-flex; align-items:center; justify-content:center; flex:none; color:transparent; transition:background-color .12s ease, border-color .12s ease; }
+.vlens-qcard.is-on .vlens-qcheck { background:var(--vlens-accent); border-color:var(--vlens-accent); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); }
+.vlens-qmeta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-height:16px; }
+.vlens-qcodec { font-size:11px; color:var(--dsw-alias-label-secondary); line-height:1.4; }
+.vlens-adv { margin-top:10px; padding-top:8px; border-top:1px dashed var(--vlens-border); }
+.vlens-adv > summary { cursor:pointer; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:11.5px; font-weight:500; color:var(--dsw-alias-label-secondary); user-select:none; }
+.vlens-adv > summary:hover { color:var(--dsw-alias-label-primary); }
+.vlens-adv-grid { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin-top:8px; }
+.vlens-adv-field { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.vlens-adv-field select { min-width:150px; width:100%; }
+.vlens-adv-field select:disabled { opacity:.65; cursor:not-allowed; }
+.vlens-chip-tag { font-size:11px; line-height:1.45; padding:0 4px; border-radius:4px; background:color-mix(in srgb, var(--vlens-accent) 16%, transparent); color:var(--dsw-alias-label-primary); white-space:nowrap; }
+.vlens-seg { display:inline-flex; flex-wrap:wrap; gap:4px; padding:3px; border-radius:9px; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--vlens-border); max-width:100%; }
+.vlens-seg-item { position:relative; display:inline-flex; align-items:center; }
+.vlens-seg-radio { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
+.vlens-seg-btn { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 11px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color .14s ease, color .14s ease, border-color .14s ease; }
+.vlens-seg-item:hover .vlens-seg-btn { color:var(--dsw-alias-label-primary); }
+.vlens-seg-item.is-on .vlens-seg-btn { background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); border-color:var(--vlens-accent); font-weight:600; }
+.vlens-seg-radio:focus-visible + .vlens-seg-btn { outline:2px solid var(--vlens-link); outline-offset:2px; }
+.vlens-check { display:inline-flex; align-items:center; gap:7px; min-height:30px; font-size:12px; color:var(--dsw-alias-label-primary); cursor:pointer; }
+.vlens-check input[type="checkbox"] { width:15px; height:15px; margin:0; accent-color:var(--vlens-accent); cursor:pointer; }
+.vlens-check.is-disabled { color:var(--dsw-alias-state-idle-primary); cursor:not-allowed; }
+.vlens-check.is-disabled input { cursor:not-allowed; }
+.vlens-audio-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+.vlens-select { height:32px; padding:0 26px 0 9px; border-radius:7px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:12px; min-width:110px; outline:none; }
+.vlens-select:focus { border-color:var(--vlens-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--vlens-accent) 16%, transparent); }
+
+.vlens-thumbs { display:grid; grid-template-columns:repeat(auto-fill, minmax(74px, 1fr)); gap:8px; margin-top:8px; }
+.vlens-thumb { position:relative; aspect-ratio:1/1; border-radius:8px; overflow:hidden; border:2px solid transparent; background:var(--dsw-alias-bg-layer-2); cursor:pointer; display:block; transition:border-color .12s ease; }
+.vlens-thumb:hover { border-color:var(--dsw-alias-border-l2); }
+.vlens-thumb.is-on { border-color:var(--vlens-accent); }
+.vlens-thumb input { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
+.vlens-thumb:focus-within { outline:2px solid var(--vlens-accent); outline-offset:2px; }
+.vlens-thumb img, .vlens-thumb-fallback { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); background:var(--dsw-alias-bg-layer-2); }
+.vlens-thumb-idx { position:absolute; left:4px; bottom:4px; font-size:10px; line-height:1.4; padding:0 4px; border-radius:3px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent); color:var(--dsw-alias-label-primary); }
+.vlens-thumb-check { position:absolute; top:4px; right:4px; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--vlens-accent); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); }
+.vlens-thumb-more { margin-top:8px; }
+
+.vlens-inline-actions { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.vlens-inline-link { background:none; border:0; padding:3px 0; min-height:26px; display:inline-flex; align-items:center; font-size:11.5px; color:var(--vlens-link); cursor:pointer; white-space:nowrap; }
+.vlens-inline-link:hover { text-decoration:underline; }
+.vlens-subblock { margin-bottom:10px; }
+.vlens-subblock:last-child { margin-bottom:0; }
+.vlens-subblock-title { font-size:11.5px; font-weight:600; color:var(--dsw-alias-label-secondary); margin:0 0 6px; }
+.vlens-cover-opts { display:flex; flex-wrap:wrap; gap:8px; }
+.vlens-cover-opt { position:relative; display:inline-flex; align-items:center; gap:7px; min-height:40px; padding:4px 8px 4px 4px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-2); cursor:pointer; font-size:12px; }
+.vlens-cover-opt.is-on { border-color:var(--vlens-accent); background:color-mix(in srgb, var(--vlens-accent) 10%, transparent); }
+.vlens-cover-opt.is-on .vlens-ico { color:var(--vlens-accent); }
+.vlens-cover-opt input { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
+.vlens-cover-opt:focus-within { outline:2px solid var(--vlens-accent); outline-offset:2px; }
+.vlens-cover-opt img, .vlens-cover-thumb-fallback { width:56px; height:32px; object-fit:cover; border-radius:5px; display:block; flex:none; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-secondary); align-items:center; justify-content:center; }
+.vlens-cover-thumb-fallback { display:flex; }
+.vlens-avatar-check { margin-top:2px; }
+.vlens-avatar-img, .vlens-avatar-fallback { width:24px; height:24px; border-radius:50%; object-fit:cover; display:block; flex:none; background:var(--dsw-alias-bg-layer-2); }
+.vlens-avatar-fallback { display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); }
+
+.vlens-actionbar { position:sticky; bottom:0; z-index:3; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-top:14px; border-radius:12px; border:1px solid var(--vlens-border); background:var(--vlens-surface); box-shadow:0 -2px 12px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent); }
+.vlens-actionbar .vlens-btn-primary { min-height:38px; padding:0 16px; }
+.vlens-action-info { min-width:0; flex:1; display:flex; flex-direction:column; gap:2px; }
+.vlens-action-summary { font-size:12px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; line-height:1.45; }
+.vlens-action-summary strong { color:var(--dsw-alias-label-primary); font-weight:600; }
+.vlens-action-buttons { display:flex; align-items:center; gap:8px; flex:none; }
+.vlens-action-note { font-size:11.5px; line-height:1.45; margin:0; overflow-wrap:anywhere; color:var(--dsw-alias-label-secondary); }
+.vlens-action-note.is-error, .vlens-inline-error { color:var(--vlens-error); }
+.vlens-action-note.is-ok { color:var(--vlens-success-text); }
+
+.vlens-panel-card { padding:14px 14px 12px; }
+.vlens-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; min-width:0; }
+.vlens-card-title-row { display:flex; align-items:center; gap:7px; min-width:0; flex-wrap:wrap; }
+.vlens-card-title { font-size:14px; font-weight:600; margin:0; line-height:1.35; }
+.vlens-empty { display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; padding:18px 10px 15px; color:var(--dsw-alias-label-secondary); }
+.vlens-empty-icon { width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); margin-bottom:2px; }
+.vlens-empty-title { margin:0; font-size:13px; font-weight:600; color:var(--dsw-alias-label-primary); }
+.vlens-empty-desc { margin:0; font-size:11.5px; line-height:1.55; max-width:300px; }
+.vlens-history-save { margin-top:10px; padding-top:10px; border-top:1px solid var(--dsw-alias-border-l1); }
+.vlens-history-save-row { display:flex; align-items:center; gap:8px; min-width:0; }
+.vlens-history-save-icon { color:var(--dsw-alias-label-secondary); display:inline-flex; flex:none; }
+.vlens-history-save-text { flex:1; min-width:0; font:11.5px/1.45 ui-monospace, Consolas, monospace; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.vlens-history-save-ok { flex:none; display:inline-flex; align-items:center; gap:3px; font-size:11px; color:var(--vlens-success-text); }
+.vlens-history-save-edit { display:flex; flex-direction:column; gap:5px; }
+.vlens-history-save-line { display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap; }
+.vlens-history-save-line .vlens-input { flex:1; min-width:120px; height:32px; font-size:12px; }
+.vlens-history-save-line .vlens-btn { flex:none; }
+.vlens-history-save-hint { margin:0; font-size:11px; line-height:1.5; color:var(--dsw-alias-label-secondary); }
+.vlens-history-save-error { margin:0; font-size:11.5px; line-height:1.45; color:var(--vlens-error); overflow-wrap:anywhere; }
+.vlens-queue-list { display:flex; flex-direction:column; gap:8px; max-height:320px; overflow-y:auto; padding-right:2px; }
+.vlens-job { border:1px solid var(--dsw-alias-border-l1); border-radius:9px; background:var(--dsw-alias-bg-layer-2); padding:10px 11px; }
+.vlens-job-top { display:flex; align-items:center; gap:8px; min-width:0; }
+.vlens-job-title { flex:1; min-width:0; font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-status { display:inline-flex; align-items:center; gap:4px; font-size:11px; white-space:nowrap; flex:none; color:var(--dsw-alias-label-secondary); }
+.vlens-status.is-running { color:var(--vlens-link); }
+.vlens-status.is-success { color:var(--vlens-success-text); }
+.vlens-status.is-warn { color:var(--vlens-warn-text); }
+.vlens-status.is-error { color:var(--vlens-error); }
+.vlens-status.is-idle { color:var(--dsw-alias-label-secondary); }
+.vlens-status .vlens-spinner { width:11px; height:11px; border-width:1.5px; }
+.vlens-bar { height:6px; border-radius:999px; background:color-mix(in srgb, var(--vlens-accent) 14%, var(--dsw-alias-bg-layer-1)); overflow:hidden; margin-top:8px; position:relative; }
+.vlens-bar-fill { height:100%; background:var(--vlens-accent); border-radius:999px; transition:width .2s ease; }
+.vlens-bar.is-indeterminate .vlens-bar-fill { width:35%; position:absolute; animation:vlens-indet 1.1s ease-in-out infinite; }
+@keyframes vlens-indet { from { left:-35%; } to { left:100%; } }
+.vlens-job-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:5px; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.vlens-job-items { margin-top:6px; display:flex; flex-direction:column; gap:3px; }
+.vlens-job-items.is-scroll { max-height:160px; overflow-y:auto; padding-right:2px; }
+.vlens-job-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--dsw-alias-label-secondary); min-width:0; }
+.vlens-job-item-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vlens-job-item.is-error .vlens-job-item-label { color:var(--vlens-error); }
+.vlens-job-item-error { max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--vlens-error); }
+.vlens-job-error { margin-top:6px; font-size:11.5px; line-height:1.45; color:var(--vlens-error); overflow-wrap:anywhere; }
+.vlens-job-actions { display:flex; align-items:center; gap:6px; margin-top:7px; flex-wrap:wrap; }
+.vlens-inline-error { font-size:11.5px; line-height:1.45; margin:0 0 8px; display:flex; gap:6px; align-items:flex-start; overflow-wrap:anywhere; }
+.vlens-history-list { display:flex; flex-direction:column; max-height:360px; overflow-y:auto; margin:0 -4px; padding:0 4px; }
+.vlens-history-more { margin-top:6px; }
+.vlens-history-group { font-size:11px; color:var(--dsw-alias-label-secondary); font-weight:600; margin:8px 0 2px; }
+.vlens-history-group:first-child { margin-top:0; }
+.vlens-file-row { display:flex; align-items:center; gap:8px; padding:6px 4px; border-radius:7px; min-width:0; }
+.vlens-file-row:hover { background:var(--dsw-alias-interactive-bg-hover); }
+.vlens-file-icon { flex:none; width:28px; height:28px; border-radius:7px; background:var(--dsw-alias-bg-layer-2); display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); }
+.vlens-file-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.vlens-file-name { font-size:12px; color:var(--dsw-alias-label-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-file-meta { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-row-error { font-size:11px; color:var(--vlens-error); margin:0 0 4px 36px; overflow-wrap:anywhere; }
+
+.vlens-settings-wrap { max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:16px; padding-bottom:28px; }
+.vlens-settings-title { margin:0; font-size:15px; font-weight:600; }
+.vlens-settings-desc { margin:4px 0 0; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.vlens-settings-card { padding:16px; }
+.vlens-settings-card-title { margin:0 0 2px; font-size:13px; font-weight:600; }
+.vlens-setting-row { display:grid; grid-template-columns:150px minmax(0,1fr); gap:8px 14px; padding:12px 0; border-top:1px solid var(--dsw-alias-border-l1); align-items:start; }
+.vlens-setting-row:first-of-type { border-top:0; padding-top:2px; }
+.vlens-setting-label { padding-top:7px; font-size:12px; font-weight:600; }
+.vlens-setting-control { min-width:0; display:flex; flex-direction:column; gap:6px; }
+.vlens-setting-line { display:flex; align-items:center; gap:8px; min-width:0; }
+.vlens-setting-line .vlens-input { height:34px; font-size:12.5px; }
+.vlens-setting-hint { font-size:11.5px; color:var(--dsw-alias-label-secondary); margin:0; line-height:1.5; }
+.vlens-setting-saved { font-size:11px; color:var(--vlens-success-text); display:inline-flex; align-items:center; gap:4px; }
+.vlens-dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex:none; background:var(--dsw-alias-state-idle-primary); }
+.vlens-dot.is-success { background:var(--dsw-alias-state-success-primary); }
+.vlens-dot.is-warn { background:var(--dsw-alias-state-warn-primary); }
+.vlens-dot.is-error { background:var(--dsw-alias-state-error-primary); }
+.vlens-dot.is-brand { background:var(--vlens-accent); }
+.vlens-login-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.vlens-login-note { font-size:11.5px; color:var(--vlens-success-text); }
+.vlens-qr-box { display:flex; gap:14px; align-items:flex-start; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-layer-2); margin-top:8px; }
+.vlens-qr-img { width:140px; height:140px; border-radius:8px; display:block; flex:none; background:var(--dsw-alias-bg-layer-1); padding:4px; }
+.vlens-qr-info { min-width:0; display:flex; flex-direction:column; gap:6px; }
+.vlens-textarea { width:100%; min-height:64px; border-radius:8px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-2); padding:8px 10px; font-size:12px; resize:vertical; outline:none; font-family:ui-monospace, Consolas, monospace; }
+.vlens-textarea:focus { border-color:var(--vlens-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--vlens-accent) 16%, transparent); }
+.vlens-engine-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:5px 0; min-width:0; flex-wrap:wrap; }
+.vlens-engine-name { font-weight:600; min-width:52px; }
+.vlens-engine-path { color:var(--dsw-alias-label-secondary); font:11px/1.5 ui-monospace, Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
+
+@media (max-width:900px) {
+  .vlens-grid { grid-template-columns:minmax(0,1fr); }
+  .vlens-main-col { display:contents; }
+  .vlens-side { order:1; }
+  .vlens-actionbar { order:2; margin-top:0; }
+  .vlens-side { position:static; max-height:none; overflow:visible; }
+  .vlens-body { padding:16px 16px 0; }
+  .vlens-head { padding:12px 16px 10px; }
+  .vlens-sub { margin-left:0; }
+}
+@media (max-width:560px) {
+  .vlens-media { flex-direction:column; }
+  .vlens-cover, .vlens-cover-fallback { width:100%; height:160px; }
+  .vlens-actionbar { flex-wrap:wrap; }
+  .vlens-action-buttons { width:100%; justify-content:flex-end; }
+  .vlens-setting-row { grid-template-columns:minmax(0,1fr); gap:4px; }
+  .vlens-setting-label { padding-top:0; }
+  .vlens-qr-box { flex-direction:column; align-items:center; }
+  .vlens-head-actions .vlens-btn span { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .vlens-spinner { animation-duration:2.4s; }
+  .vlens-skel { animation:none; opacity:.75; }
+  .vlens-bar-fill, .vlens-btn, .vlens-chip, .vlens-thumb, .vlens-input, .vlens-textarea, .vlens-select { transition:none; }
+  .vlens-bar.is-indeterminate .vlens-bar-fill { animation:none; left:0; }
+}
+`
+
+    // =====================================================================
+    // 组件
+    // =====================================================================
+
+    function SidebarIcon() {
+      return icon('download', 18)
+    }
+
+    function Panel() {
+      var st = useState({
+        view: 'main',
+        status: null, statusErr: '',
+        settings: null, settingsLoadErr: '', settingsErr: '', settingsSaved: '', settingsSaving: '',
+        dirDraft: '', proxyDraft: '', cookieFileDraft: '', browserDraft: '',
+        cookieDraft: '', cookieSaving: false,
+        loginErr: '', loginNote: '', loginSaving: '',
+        qr: null, qrState: 'idle', qrMsg: '',
+        url: '', parsedUrl: '',
+        phase: 'idle', parseErr: '', info: null,
+        pick: { mode: 'video', group: null, fps: 'auto', codec: 'auto', audioId: '', extraAudio: false, audioMp3: false, coverIds: [], imageIds: [], avatar: false },
+        qualitiesExpanded: false, imagesExpanded: false,
+        submitBusy: false, submitErr: '', submitNote: '',
+        lastSubmit: null,
+        jobs: [], jobsLoaded: false, jobsErr: '', jobExpand: {}, cancelling: {}, queueErr: '',
+        history: [], historyLoaded: false, historyLoading: false, historyErr: '', historyShown: 60,
+        opening: '', openErrors: {},
+        saveDirEditing: false, saveDirDraft: '', saveDirSaving: false, saveDirErr: '', saveDirSaved: false, saveDirPicking: false,
+      })
+      var s = st[0]
+      var set = st[1]
+      var alive = useRef(true)
+      var timers = useRef({ jobs: null, qr: null, note: null, saveDir: null })
+      var jobsSig = useRef('')
+
+      function patch(o) {
+        if (!alive.current) return
+        set(function (prev) {
+          var next = {}
+          for (var k in prev) if (Object.prototype.hasOwnProperty.call(prev, k)) next[k] = prev[k]
+          for (var j in o) if (Object.prototype.hasOwnProperty.call(o, j)) next[j] = o[j]
+          return next
+        })
+      }
+
+      function setPick(o) {
+        patch({ pick: Object.assign({}, s.pick, o), submitErr: '', submitNote: '' })
+      }
+      function toggleArr(field, id) {
+        var cur = (s.pick[field] || []).slice()
+        var i = cur.indexOf(id)
+        if (i >= 0) cur.splice(i, 1); else cur.push(id)
+        setPick({ [field]: cur })
+      }
+
+      // ---- 加载 ----
+      function loadState() {
+        patch({ statusErr: '' })
+        getJson('/state').then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) patch({ status: r, statusErr: '' })
+          else patch({ statusErr: (r && r.message) || t('stateLoadFailed') })
+        }).catch(function (e) {
+          if (alive.current) patch({ statusErr: String((e && e.message) || e) })
+        })
+      }
+
+      function applySettings(settings) {
+        patch({
+          settings: settings, dirDraft: settings.downloadDir || '', proxyDraft: settings.proxy || '',
+          cookieFileDraft: settings.cookiesFile || '', browserDraft: settings.cookiesFromBrowser || '',
+          settingsLoadErr: '',
+        })
+      }
+      function loadSettings() {
+        patch({ settingsLoadErr: '' })
+        getJson('/settings').then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok && r.settings) applySettings(r.settings)
+          else patch({ settingsLoadErr: (r && r.message) || t('settingsLoadFailed') })
+        }).catch(function (e) {
+          if (alive.current) patch({ settingsLoadErr: String((e && e.message) || e) })
+        })
+      }
+
+      function loadHistory() {
+        patch({ historyLoading: true, historyErr: '' })
+        getJson('/history?limit=200').then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) patch({ history: Array.isArray(r.items) ? r.items : [], historyLoaded: true, historyLoading: false, historyErr: '' })
+          else patch({ historyLoaded: true, historyLoading: false, historyErr: (r && r.message) || t('historyLoadFailed') })
+        }).catch(function (e) {
+          if (alive.current) patch({ historyLoaded: true, historyLoading: false, historyErr: String((e && e.message) || e) })
+        })
+      }
+
+      function scheduleJobs(ms) {
+        if (timers.current.jobs) return
+        timers.current.jobs = setTimeout(function () {
+          timers.current.jobs = null
+          if (alive.current) loadJobs()
+        }, ms)
+      }
+      function loadJobs() {
+        getJson('/jobs').then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) {
+            var js = Array.isArray(r.jobs) ? r.jobs : []
+            var sig = js.map(function (j) { return j.id + ':' + j.status }).join('|')
+            var changed = sig !== jobsSig.current
+            jobsSig.current = sig
+            patch({ jobs: js, jobsLoaded: true, jobsErr: '' })
+            if (changed) loadHistory()
+            var running = js.some(function (j) { return j.status === 'running' })
+            scheduleJobs(running ? 1200 : 15000)
+          } else {
+            patch({ jobsLoaded: true, jobsErr: (r && r.message) || t('queueLoadFailed') })
+            scheduleJobs(15000)
+          }
+        }).catch(function (e) {
+          if (!alive.current) return
+          jobsSig.current = ''
+          patch({ jobsLoaded: true, jobsErr: String((e && e.message) || e) })
+          scheduleJobs(15000)
+        })
+      }
+
+      useEffect(function () {
+        alive.current = true
+        loadState(); loadSettings(); loadJobs(); loadHistory()
+        return function () {
+          alive.current = false
+          if (timers.current.jobs) clearTimeout(timers.current.jobs)
+          if (timers.current.note) clearTimeout(timers.current.note)
+          if (timers.current.saveDir) clearTimeout(timers.current.saveDir)
+          if (timers.current.qr) clearInterval(timers.current.qr)
+        }
+      }, [])
+
+      // ---- 解析 ----
+      function doProbe() {
+        var raw = String(s.url || '').trim()
+        if (!raw) { patch({ phase: 'error', parseErr: t('needUrl'), info: null }); return }
+        var url = extractUrl(raw)
+        if (!url) { patch({ phase: 'error', parseErr: t('noUrlInText'), info: null }); return }
+        if (url !== raw) patch({ url: url })
+        patch({ phase: 'parsing', parseErr: '', info: null, submitErr: '', submitNote: '', qualitiesExpanded: false, imagesExpanded: false })
+        post('/probe', { url: url }).then(function (r) {
+          if (!alive.current) return
+          if (!r || !r.ok) { patch({ phase: 'error', parseErr: (r && r.message) || t('parseFailed') }); return }
+          var info = r.info || {}
+          var assets = info.assets || {}
+          var videos = assets.videos || []
+          var images = assets.images || []
+          var audios = assets.audios || []
+          var source = info.source || ''
+          var pureAudio = !videos.length && Boolean(info.hasAudio)
+          var mode = videos.length ? 'video' : (pureAudio ? 'audio' : 'none')
+          var firstGroup = qualityGroups(videos)[0] || null
+          var pick = {
+            mode: mode, group: firstGroup ? firstGroup.key : null, fps: 'auto', codec: 'auto',
+            audioId: audios.length ? audios[0].id : '',
+            extraAudio: false, audioMp3: false, coverIds: [], avatar: false,
+            imageIds: (!videos.length && images.length) ? images.map(function (i) { return i.id }) : [],
+          }
+          patch({ phase: 'ready', info: info, parsedUrl: url, pick: pick, submitErr: '', submitNote: '', qualitiesExpanded: false, imagesExpanded: false })
+        }).catch(function (e) {
+          if (alive.current) patch({ phase: 'error', parseErr: String((e && e.message) || e) })
+        })
+      }
+
+      // ---- 下载 / 队列 ----
+      function doDownload() {
+        var sel = s.info ? buildSelection(s.info, s.pick) : null
+        if (!sel || !sel.hasAny) { patch({ submitErr: t('selectAtLeast') }); return }
+        var payload = { url: s.parsedUrl || String(s.url || '').trim(), info: s.info, pick: sel.pick }
+        patch({ submitBusy: true, submitErr: '', submitNote: '' })
+        post('/download', payload).then(function (r) {
+          if (!alive.current) return
+          if (!r || !r.ok) { patch({ submitBusy: false, submitErr: (r && r.message) || t('submitFailed') }); return }
+          patch({
+            submitBusy: false, submitNote: t('submitted'), submitErr: '',
+            lastSubmit: { url: payload.url, info: payload.info, pick: payload.pick, jobId: r.job && r.job.id },
+          })
+          if (timers.current.note) clearTimeout(timers.current.note)
+          timers.current.note = setTimeout(function () { if (alive.current) patch({ submitNote: '' }) }, 4500)
+          loadJobs()
+        }).catch(function (e) {
+          if (alive.current) patch({ submitBusy: false, submitErr: String((e && e.message) || e) })
+        })
+      }
+
+      function retryJob() {
+        var last = s.lastSubmit
+        if (!last) return
+        patch({ queueErr: '' })
+        post('/download', { url: last.url, info: last.info, pick: last.pick }).then(function (r) {
+          if (!alive.current) return
+          if (!r || !r.ok) { patch({ queueErr: t('retryFailed') + '：' + ((r && r.message) || t('submitFailed')) }); return }
+          patch({ lastSubmit: Object.assign({}, last, { jobId: r.job && r.job.id }), submitNote: t('submitted') })
+          loadJobs()
+        }).catch(function (e) {
+          if (alive.current) patch({ queueErr: t('retryFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      function cancelJob(id) {
+        patch({ cancelling: Object.assign({}, s.cancelling, { [id]: true }), queueErr: '' })
+        post('/cancel', { id: id }).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) {
+            var nc = Object.assign({}, s.cancelling); delete nc[id]
+            patch({ cancelling: nc })
+            loadJobs()
+          } else {
+            patch({ cancelling: Object.assign({}, s.cancelling, { [id]: false }), queueErr: t('cancelFailed') })
+          }
+        }).catch(function (e) {
+          if (alive.current) patch({ cancelling: Object.assign({}, s.cancelling, { [id]: false }), queueErr: t('cancelFailed') })
+        })
+      }
+
+      function toggleJob(id) { patch({ jobExpand: Object.assign({}, s.jobExpand, { [id]: !s.jobExpand[id] }) }) }
+
+      // ---- 历史 ----
+      function openFile(p) {
+        patch({ opening: p, openErrors: Object.assign({}, s.openErrors, { [p]: '' }) })
+        fetch(API + '/open?p=' + encodeURIComponent(p)).then(function (r) { return r.json() }).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) patch({ opening: '' })
+          else patch({ opening: '', openErrors: Object.assign({}, s.openErrors, { [p]: (r && r.message) || t('openFailed') }) })
+        }).catch(function (e) {
+          if (alive.current) patch({ opening: '', openErrors: Object.assign({}, s.openErrors, { [p]: t('openFailed') + '：' + String((e && e.message) || e) }) })
+        })
+      }
+
+      // 「已下载」卡片内直接改保存路径（复用 /settings，不跳设置页）
+      function openSaveDirEditor(err) {
+        if (timers.current.saveDir) { clearTimeout(timers.current.saveDir); timers.current.saveDir = null }
+        var cur = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
+        patch({ saveDirEditing: true, saveDirDraft: cur, saveDirErr: err || '', saveDirSaved: false, saveDirPicking: false })
+      }
+      function closeSaveDirEditor() {
+        patch({ saveDirEditing: false, saveDirDraft: '', saveDirErr: '', saveDirPicking: false })
+      }
+      /** 打开系统原生文件夹选择器；选中后立刻保存，取消则安静返回。 */
+      function pickSaveDir() {
+        if (s.saveDirPicking || s.saveDirSaving) return
+        if (timers.current.saveDir) { clearTimeout(timers.current.saveDir); timers.current.saveDir = null }
+        patch({ saveDirPicking: true, saveDirErr: '', saveDirSaved: false, saveDirEditing: false })
+        post('/folder-picker', {}).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok && r.path) {
+            patch({ saveDirPicking: false })
+            saveHistoryDir(r.path)
+            return
+          }
+          if (r && r.ok && r.canceled) { patch({ saveDirPicking: false }); return }
+          var why = (r && r.message) || t('pickerUnavailable')
+          openSaveDirEditor(why)
+        }).catch(function (e) {
+          if (!alive.current) return
+          openSaveDirEditor(t('pickerUnavailable') + '：' + String((e && e.message) || e))
+        })
+      }
+      function saveHistoryDir(dirOverride) {
+        var dir = String(dirOverride !== undefined ? dirOverride : (s.saveDirDraft || '')).trim()
+        if (!dir) { patch({ saveDirErr: t('saveDirRequired') }); return }
+        patch({ saveDirSaving: true, saveDirPicking: false, saveDirErr: '', saveDirSaved: false })
+        post('/settings', { downloadDir: dir }).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) {
+            var next = r.settings || s.settings
+            patch({ saveDirSaving: false, saveDirPicking: false, saveDirEditing: false, saveDirErr: '', saveDirSaved: true })
+            if (next) applySettings(next)
+            if (timers.current.saveDir) clearTimeout(timers.current.saveDir)
+            timers.current.saveDir = setTimeout(function () { if (alive.current) patch({ saveDirSaved: false }) }, 4000)
+            loadState()
+            loadHistory()
+          } else {
+            patch({ saveDirSaving: false, saveDirEditing: true, saveDirDraft: dir, saveDirErr: (r && r.message) || t('saveFailed') })
+          }
+        }).catch(function (e) {
+          if (alive.current) patch({ saveDirSaving: false, saveDirEditing: true, saveDirDraft: dir, saveDirErr: t('saveFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      // ---- 设置 / 登录 ----
+      function saveSetting(key, patchObj) {
+        patch({ settingsSaving: key, settingsErr: '', settingsSaved: '' })
+        post('/settings', patchObj).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) {
+            var next = r.settings || s.settings
+            patch({ settingsSaving: '', settingsSaved: key, settingsErr: '' })
+            if (next) applySettings(next)
+            loadState()
+            if (key === 'downloadDir') loadHistory()
+          } else {
+            patch({ settingsSaving: '', settingsSaved: '', settingsErr: (r && r.message) || t('saveFailed') })
+          }
+        }).catch(function (e) {
+          if (alive.current) patch({ settingsSaving: '', settingsSaved: '', settingsErr: t('saveFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      function applyBrowser() {
+        patch({ settingsSaving: 'cookiesFromBrowser', settingsErr: '', settingsSaved: '' })
+        post('/login/browser', { browser: String(s.browserDraft || '') }).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) { patch({ settingsSaving: '', settingsSaved: 'cookiesFromBrowser' }); loadSettings(); loadState() }
+          else patch({ settingsSaving: '', settingsErr: (r && r.message) || t('saveFailed') })
+        }).catch(function (e) {
+          if (alive.current) patch({ settingsSaving: '', settingsErr: t('saveFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      function clearQrTimer() {
+        if (timers.current.qr) { clearInterval(timers.current.qr); timers.current.qr = null }
+      }
+      function startQr() {
+        clearQrTimer()
+        patch({ qr: null, qrState: 'starting', qrMsg: '', loginErr: '', loginNote: '' })
+        post('/qr/start', {}).then(function (r) {
+          if (!alive.current) return
+          if (!r || !r.ok) { patch({ qrState: 'error', qrMsg: (r && r.message) || t('qrFailed') }); return }
+          patch({ qr: r, qrState: 'waiting', qrMsg: '' })
+          timers.current.qr = setInterval(function () {
+            if (!alive.current) return
+            post('/qr/poll', { key: r.key }).then(function (p2) {
+              if (!alive.current || !p2 || !p2.ok) return
+              if (p2.state === 'ok') {
+                clearQrTimer()
+                patch({ qr: null, qrState: 'ok', qrMsg: '', loginNote: t('qrOk'), loginErr: '' })
+                loadState(); loadSettings()
+              } else if (p2.state === 'scanned') patch({ qrState: 'scanned' })
+              else if (p2.state === 'expired') {
+                clearQrTimer()
+                patch({ qrState: 'expired', qrMsg: t('qrExpired') })
+              }
+            }).catch(function () { })
+          }, 2000)
+        }).catch(function (e) {
+          if (alive.current) patch({ qrState: 'error', qrMsg: t('qrFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      function logoutBili() {
+        patch({ loginSaving: 'logout', loginErr: '', loginNote: '' })
+        post('/logout', {}).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok) { patch({ loginSaving: '', qr: null, qrState: 'idle', loginNote: '', loginErr: '' }); clearQrTimer(); loadState(); loadSettings() }
+          else patch({ loginSaving: '', loginErr: (r && r.message) || t('loginFailed') })
+        }).catch(function (e) {
+          if (alive.current) patch({ loginSaving: '', loginErr: t('loginFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      function saveBiliCookie() {
+        var raw = String(s.cookieDraft || '').trim()
+        if (!raw) { patch({ loginErr: t('cookieEmpty'), loginNote: '' }); return }
+        patch({ cookieSaving: true, loginErr: '', loginNote: '' })
+        post('/login', { cookie: raw }).then(function (r) {
+          if (!alive.current) return
+          if (r && r.ok && r.login && r.login.login) {
+            clearQrTimer()
+            patch({ cookieSaving: false, cookieDraft: '', loginErr: '', loginNote: t('loginSuccess'), qr: null, qrState: 'idle' })
+            loadState(); loadSettings()
+          } else patch({ cookieSaving: false, loginErr: t('cookieInvalid'), loginNote: '' })
+        }).catch(function (e) {
+          if (alive.current) patch({ cookieSaving: false, loginErr: t('loginFailed') + '：' + String((e && e.message) || e) })
+        })
+      }
+
+      // ===================================================================
+      // 渲染：公共
+      // ===================================================================
+      var isSettings = s.view === 'settings'
+      var head = h('header', { className: 'vlens-head' },
+        h('div', { className: 'vlens-head-main' },
+          h('div', { className: 'vlens-title-row' },
+            h('span', { className: 'vlens-title-icon' }, icon('download', 17)),
+            h('h1', { className: 'vlens-title' }, t('title')),
+          ),
+          h('p', { className: 'vlens-sub' }, t('subtitle')),
+        ),
+        h('div', { className: 'vlens-head-actions' },
+          h('button', {
+            type: 'button', className: 'vlens-btn vlens-btn-ghost' + (isSettings ? '' : ' vlens-btn-ghost'),
+            'aria-label': isSettings ? t('backToDownload') : t('settings'),
+            onClick: function () { patch({ view: isSettings ? 'main' : 'settings', settingsErr: '', settingsSaved: '', loginErr: '', loginNote: '', saveDirEditing: false, saveDirErr: '', saveDirSaved: false }) },
+          }, icon(isSettings ? 'arrowLeft' : 'sliders', 15), h('span', null, isSettings ? t('backToDownload') : t('settings'))),
+        ),
+      )
+
+      // ===================================================================
+      // 渲染：设置
+      // ===================================================================
+      function renderSettings() {
+        var stt = s.status || {}
+        var logged = Boolean(stt.login && stt.login.login)
+        var loginTxt = t('loginLoading')
+        if (s.statusErr) loginTxt = t('stateLoadFailed')
+        else if (s.status) loginTxt = logged ? t('loggedIn', { name: (stt.login && stt.login.uname) || '' }) : t('loggedOut')
+        var proxyTxt = s.statusErr ? t('stateLoadFailed') : t('statusLoading')
+        var proxyTone = 'idle'
+        if (!s.statusErr && s.status) {
+          if (stt.proxy && stt.proxy.url) {
+            proxyTxt = (stt.proxy.source === 'system' ? t('proxySystem') + ' · ' : '') + stt.proxy.url + ' · ' + (stt.proxy.alive ? t('proxyOnline') : t('proxyOffline'))
+            proxyTone = stt.proxy.alive ? 'success' : 'warn'
+          } else proxyTxt = t('proxyNone')
+        }
+        var errField = ''
+        if (s.settingsErr) {
+          if (/保存目录|downloadDir|save folder/i.test(s.settingsErr)) errField = 'downloadDir'
+          else if (/代理|proxy/i.test(s.settingsErr)) errField = 'proxy'
+          else if (/Cookie 文件|cookie file/i.test(s.settingsErr)) errField = 'cookiesFile'
+          else if (/浏览器|browser/i.test(s.settingsErr)) errField = 'cookiesFromBrowser'
+        }
+        function saveBtn(key, onClick, idleLabel, busyLabel) {
+          var busy = s.settingsSaving === key
+          return h('button', {
+            type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: busy, onClick: onClick,
+          }, busy
+            ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, busyLabel || t('saving')))
+            : idleLabel || t('save'))
+        }
+        function savedMark(key) {
+          return s.settingsSaved === key ? h('span', { className: 'vlens-setting-saved', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null
+        }
+        function savedMarkLoose(key) {
+          var m = savedMark(key)
+          return m
+        }
+        var brOptions = [['', t('browserNone')], ['chrome', 'Chrome'], ['edge', 'Edge'], ['firefox', 'Firefox'], ['brave', 'Brave']]
+        var brKnown = brOptions.some(function (o) { return o[0] === s.browserDraft })
+        if (!brKnown && s.browserDraft) brOptions = brOptions.concat([[s.browserDraft, s.browserDraft]])
+        var qrBusy = s.qrState === 'starting'
+        var qrActive = s.qrState === 'waiting' || s.qrState === 'scanned'
+        var qrBtnLabel = qrActive ? t('qrRegenerate') : (s.qrState === 'expired' || s.qrState === 'error' ? t('qrRegenerate') : t('qrStart'))
+        var loginNote = s.loginNote || (s.qrState === 'ok' ? t('qrOk') : '')
+        var cardSave = h('section', { className: 'vlens-card vlens-settings-card' },
+          h('h2', { className: 'vlens-settings-card-title' }, t('sectionSaveNetwork')),
+          h('div', { className: 'vlens-setting-row' },
+            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-dir' }, t('saveDir')),
+            h('div', { className: 'vlens-setting-control' },
+              h('div', { className: 'vlens-setting-line' },
+                h('input', { id: 'vlens-dir', className: 'vlens-input', value: s.dirDraft, spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'downloadDir' ? 'true' : 'false', 'aria-describedby': 'vlens-dir-hint', onChange: function (e) { patch({ dirDraft: e.target.value, settingsSaved: '' }) } }),
+                saveBtn('downloadDir', function () { saveSetting('downloadDir', { downloadDir: String(s.dirDraft || '').trim() }) }),
+              ),
+              h('p', { className: 'vlens-setting-hint', id: 'vlens-dir-hint' }, t('saveDirHint')),
+              savedMarkLoose('downloadDir'),
+            ),
+          ),
+          h('div', { className: 'vlens-setting-row' },
+            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-proxy' }, t('proxy')),
+            h('div', { className: 'vlens-setting-control' },
+              h('div', { className: 'vlens-setting-line' },
+                h('input', { id: 'vlens-proxy', className: 'vlens-input', value: s.proxyDraft, placeholder: 'http://127.0.0.1:7897', spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'proxy' ? 'true' : 'false', 'aria-describedby': 'vlens-proxy-hint', onChange: function (e) { patch({ proxyDraft: e.target.value, settingsSaved: '' }) } }),
+                saveBtn('proxy', function () { saveSetting('proxy', { proxy: String(s.proxyDraft || '').trim() }) }, t('apply'), t('applying')),
+              ),
+              h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+                h('span', { className: 'vlens-dot is-' + proxyTone, 'aria-hidden': 'true' }),
+                h('span', null, proxyTxt),
+              ),
+              h('p', { className: 'vlens-setting-hint', id: 'vlens-proxy-hint' }, t('proxyHint')),
+              savedMarkLoose('proxy'),
+            ),
+          ),
+        )
+        var qrBox = null
+        if (s.qrState !== 'idle' && s.qrState !== 'ok') {
+          var qrStatus = ''
+          if (s.qrState === 'starting') qrStatus = t('qrStarting')
+          else if (s.qrState === 'waiting') qrStatus = t('qrWaiting')
+          else if (s.qrState === 'scanned') qrStatus = t('qrScanned')
+          else if (s.qrState === 'expired') qrStatus = t('qrExpired')
+          else if (s.qrState === 'error') qrStatus = s.qrMsg || t('qrFailed')
+          var showImg = s.qr && s.qr.svg && (s.qrState === 'waiting' || s.qrState === 'scanned')
+          qrBox = h('div', { className: 'vlens-qr-box' },
+            showImg ? h('img', { className: 'vlens-qr-img', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.qr.svg), alt: t('qrAlt') }) : null,
+            h('div', { className: 'vlens-qr-info' },
+              h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px' } },
+                s.qrState === 'starting' ? h('span', { className: 'vlens-spinner' }) : null,
+                h('span', null, qrStatus),
+              ),
+              showImg ? h('p', { className: 'vlens-setting-hint', style: { margin: 0 } }, t('qrHint')) : null,
+              (s.qrState === 'expired' || s.qrState === 'error') ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: startQr }, icon('refresh', 13), h('span', null, t('qrRegenerate'))) : null,
+            ),
+          )
+        }
+        var loginCard = h('section', { className: 'vlens-card vlens-settings-card' },
+          h('h2', { className: 'vlens-settings-card-title' }, t('sectionCookies')),
+          h('div', { className: 'vlens-setting-row' },
+            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-cookiefile' }, t('cookieFile')),
+            h('div', { className: 'vlens-setting-control' },
+              h('div', { className: 'vlens-setting-line' },
+                h('input', { id: 'vlens-cookiefile', className: 'vlens-input', value: s.cookieFileDraft, placeholder: t('cookieFilePlaceholder'), spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'cookiesFile' ? 'true' : 'false', 'aria-describedby': 'vlens-cookiefile-hint', onChange: function (e) { patch({ cookieFileDraft: e.target.value, settingsSaved: '' }) } }),
+                saveBtn('cookiesFile', function () { saveSetting('cookiesFile', { cookiesFile: String(s.cookieFileDraft || '').trim() }) }),
+              ),
+              h('p', { className: 'vlens-setting-hint', id: 'vlens-cookiefile-hint' }, t('cookieFileHint')),
+              savedMarkLoose('cookiesFile'),
+            ),
+          ),
+          h('div', { className: 'vlens-setting-row' },
+            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-browser' }, t('browserCookie')),
+            h('div', { className: 'vlens-setting-control' },
+              h('div', { className: 'vlens-setting-line' },
+                h('select', { id: 'vlens-browser', className: 'vlens-select', style: { flex: 1, height: 34 }, value: s.browserDraft, 'aria-describedby': 'vlens-browser-hint', onChange: function (e) { patch({ browserDraft: e.target.value, settingsSaved: '' }) } },
+                  brOptions.map(function (o, i) { return h('option', { key: 'br' + i, value: o[0] }, o[1]) })),
+                saveBtn('cookiesFromBrowser', applyBrowser, t('apply'), t('applying')),
+              ),
+              h('p', { className: 'vlens-setting-hint', id: 'vlens-browser-hint' }, t('browserCookieHint')),
+              savedMarkLoose('cookiesFromBrowser'),
+            ),
+          ),
+          h('div', { className: 'vlens-setting-row' },
+            h('div', { className: 'vlens-setting-label' }, t('sectionLogin')),
+            h('div', { className: 'vlens-setting-control' },
+              h('div', { className: 'vlens-login-row' },
+                h('span', { className: 'vlens-dot is-' + (logged ? 'success' : 'idle'), 'aria-hidden': 'true' }),
+                h('span', { className: 'vlens-hint-inline' }, loginTxt),
+                logged
+                  ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.loginSaving === 'logout', onClick: logoutBili }, s.loginSaving === 'logout' ? t('loggingOut') : t('logout'))
+                  : h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: qrBusy, onClick: startQr }, qrBusy ? t('qrStarting') : qrBtnLabel),
+              ),
+              loginNote ? h('div', { className: 'vlens-login-note', role: 'status' }, loginNote) : null,
+              s.loginErr ? h('div', { className: 'vlens-alert', role: 'alert' }, h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)), h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.loginErr))) : null,
+              qrBox,
+              h('div', { style: { marginTop: '10px' } },
+                h('label', { className: 'vlens-field-label', htmlFor: 'vlens-cookie' }, t('pasteCookie')),
+                h('textarea', { id: 'vlens-cookie', className: 'vlens-textarea', value: s.cookieDraft, placeholder: t('pasteCookiePlaceholder'), spellCheck: false, onChange: function (e) { patch({ cookieDraft: e.target.value }) } }),
+                h('div', { style: { marginTop: '6px' } },
+                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving, onClick: saveBiliCookie }, s.cookieSaving ? t('cookieSaving') : t('saveCookie')),
+                ),
+              ),
+              h('p', { className: 'vlens-setting-hint', style: { marginTop: '6px' } }, t('engineNote')),
+            ),
+          ),
+        )
+        var engineCard = h('section', { className: 'vlens-card vlens-settings-card' },
+          h('h2', { className: 'vlens-settings-card-title' }, t('sectionEngine')),
+          s.statusErr
+            ? h('div', { className: 'vlens-alert', role: 'alert' },
+              h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+              h('div', { className: 'vlens-alert-body' },
+                h('div', { className: 'vlens-alert-msg' }, s.statusErr),
+                h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadState }, t('retry'))),
+              ))
+            : !s.status
+              ? h('div', { className: 'vlens-skel-line vlens-skel', style: { width: '60%', marginTop: '8px' } })
+              : h('div', null,
+                h('div', { className: 'vlens-engine-row' },
+                  h('span', { className: 'vlens-dot is-' + (stt.ytdlp && stt.ytdlp.ready ? 'success' : 'error'), 'aria-hidden': 'true' }),
+                  h('span', { className: 'vlens-engine-name' }, t('ytdlp')),
+                  h('span', null, stt.ytdlp && stt.ytdlp.ready ? (t('ready') + (stt.ytdlp.version ? ' · ' + stt.ytdlp.version : '')) : t('notReady')),
+                ),
+                h('div', { className: 'vlens-engine-row' },
+                  h('span', { className: 'vlens-dot is-' + (stt.ffmpeg && stt.ffmpeg.ready ? 'success' : 'error'), 'aria-hidden': 'true' }),
+                  h('span', { className: 'vlens-engine-name' }, t('ffmpeg')),
+                  h('span', null, stt.ffmpeg && stt.ffmpeg.ready ? t('ready') : t('notReady')),
+                  stt.ffmpeg && stt.ffmpeg.ready && stt.ffmpeg.path ? h('span', { className: 'vlens-engine-path', title: stt.ffmpeg.path }, stt.ffmpeg.path) : null,
+                ),
+              ),
+        )
+        var top = [h('div', { key: 'title' }, h('h2', { className: 'vlens-settings-title' }, t('settingsTitle')), h('p', { className: 'vlens-settings-desc' }, t('settingsDesc')))]
+        if (s.settingsErr) {
+          top.push(h('div', { key: 'err', className: 'vlens-alert', role: 'alert' },
+            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+            h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.settingsErr))))
+        }
+        if (s.settingsLoadErr) {
+          top.push(h('div', { key: 'lerr', className: 'vlens-alert', role: 'alert' },
+            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+            h('div', { className: 'vlens-alert-body' },
+              h('div', { className: 'vlens-alert-title' }, t('settingsLoadFailed')),
+              h('div', { className: 'vlens-alert-msg' }, s.settingsLoadErr),
+              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadSettings }, t('retry'))))))
+        }
+        if (!s.settings && !s.settingsLoadErr) {
+          top.push(h('div', { key: 'skel', className: 'vlens-card' },
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '38%', height: '14px' } }),
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '34px', marginTop: '14px' } }),
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '34px', marginTop: '10px' } })))
+        } else if (s.settings) {
+          top.push(cardSave, loginCard, engineCard)
+        }
+        return h('div', { className: 'vlens-body' },
+          h('div', { className: 'vlens-settings-wrap' }, top),
+        )
+      }
+
+      // ===================================================================
+      // 渲染：主视图组件
+      // ===================================================================
+      function renderGuide() {
+        return h('div', { className: 'vlens-guide' },
+          h('span', { className: 'vlens-guide-icon' }, icon('link', 20)),
+          h('p', { className: 'vlens-guide-title' }, t('emptyTitle')),
+          h('p', { className: 'vlens-guide-desc' }, t('emptyDesc')),
+          h('span', { className: 'vlens-guide-scope' }, icon('info', 13), h('span', null, t('emptyScope'))),
+        )
+      }
+
+      function renderParseError() {
+        var msg = String(s.parseErr || t('parseFailed'))
+        var long = msg.length > 80 || msg.indexOf('\n') >= 0
+        return h('div', { className: 'vlens-alert', role: 'alert', style: { marginTop: '12px' } },
+          h('span', { className: 'vlens-alert-icon' }, icon('alert', 16)),
+          h('div', { className: 'vlens-alert-body' },
+            h('p', { className: 'vlens-alert-title' }, t('parseFailed')),
+            h('p', { className: 'vlens-alert-msg' }, msg),
+            long ? h('details', { className: 'vlens-alert-details' },
+              h('summary', null, t('showDetails')),
+              h('pre', null, msg)) : null,
+            h('div', { className: 'vlens-alert-actions' },
+              h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: doProbe }, icon('refresh', 13), h('span', null, t('retry'))),
+            ),
+          ),
+        )
+      }
+
+      function renderParsing() {
+        return h('div', { 'aria-busy': 'true' },
+          h('div', { className: 'vlens-card vlens-skeleton-card' },
+            h('div', { className: 'vlens-skel vlens-skel-cover' }),
+            h('div', { className: 'vlens-skel-lines' },
+              h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '70%' } }),
+              h('div', { className: 'vlens-skel vlens-skel-line mid' }),
+              h('div', { className: 'vlens-skel vlens-skel-line short' }),
+            ),
+          ),
+          h('p', { className: 'vlens-hint' }, t('parsingTitle') + ' ' + t('parsingHint')),
+        )
+      }
+
+      function renderMedia(info, assets) {
+        var source = info.source || ''
+        var videos = assets.videos || []
+        var images = assets.images || []
+        var pureAudio = !videos.length && Boolean(info.hasAudio)
+        var kindLabel = images.length && !videos.length ? t('kindImages') : (pureAudio ? t('kindAudio') : (videos.length ? t('kindVideo') : ''))
+        var note = images.length && !videos.length ? t('noVideo') : ''
+        var author = assets.author || (info.up && info.up.name) || ''
+        return h('article', { className: 'vlens-card vlens-media' },
+          assets.cover
+            ? h(SafeImg, { key: 'cover-' + assets.cover, src: imgUrl(assets.cover), alt: t('coverAlt'), className: 'vlens-cover', fallbackClass: 'vlens-cover-fallback', iconSize: 20 })
+            : h('span', { className: 'vlens-cover-fallback', 'aria-hidden': 'true' }, icon('image', 20)),
+          h('div', { className: 'vlens-media-body' },
+            h('h2', { className: 'vlens-media-title', title: info.title || '' }, info.title || t('untitled')),
+            h('div', { className: 'vlens-media-meta' },
+              h('span', { className: 'vlens-badge vlens-badge-brand' }, sourceLabel(source)),
+              author ? h('span', null, author) : null,
+              info.duration ? h('span', null, fmtDur(info.duration)) : null,
+              kindLabel ? h('span', { className: 'vlens-badge' }, kindLabel) : null,
+            ),
+            note ? h('p', { className: 'vlens-note-line' }, icon('info', 13), h('span', null, note)) : null,
+          ),
+        )
+      }
+
+      function renderPicker(info, sel) {
+        var blocks = []
+        var videos = sel.videos, audios = sel.audios, covers = sel.covers, images = sel.images
+        var avatar = info.assets && info.assets.avatar ? info.assets.avatar : ''
+        var ffmpegReady = !s.status || !s.status.ffmpeg || s.status.ffmpeg.ready !== false
+
+        // 下载方式（沿用上一版本的权重：第一块先决定下载内容；默认视频模式再选画质）。
+        if (sel.modes.length > 1) {
+          var modeHint = ''
+          if (sel.mode === 'audio') modeHint = ffmpegReady ? t('modeAudioHint') : t('modeAudioFfmpegWarn') + ' ' + t('modeAudioHint')
+          else if (sel.mode === 'none') modeHint = t('modeNoneHint')
+          blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
+            h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('downloadMode'))),
+            h('div', { className: 'vlens-seg', role: 'radiogroup', 'aria-label': t('downloadMode') },
+              sel.modes.map(function (m) {
+                return h('label', { key: m, className: 'vlens-seg-item' + (sel.mode === m ? ' is-on' : '') },
+                  h('input', {
+                    type: 'radio', className: 'vlens-seg-radio', name: 'vlens-mode', value: m,
+                    checked: sel.mode === m, onChange: function () { setPick({ mode: m }) },
+                  }),
+                  h('span', { className: 'vlens-seg-btn' }, m === 'video' ? t('modeVideo') : (m === 'audio' ? t('modeAudio') : t('modeNone'))),
+                )
+              })),
+            modeHint ? h('p', { className: 'vlens-hint' }, modeHint) : null,
+          ))
+        } else if (sel.pureAudio) {
+          blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
+            h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('downloadMode'))),
+            h('p', { className: 'vlens-hint', style: { marginTop: 0 } }, t('pureAudioHint')),
+          ))
+        }
+
+        // 画质：主卡按分辨率/档位分组；帧率与编码放在「高级选项」，默认自动（推荐）。
+        if (sel.mode === 'video' && sel.groups && sel.groups.length) {
+          var groups = sel.groups
+          var selectedIdx = 0
+          for (var gi = 0; gi < groups.length; gi++) {
+            if (sel.selectedGroup && String(groups[gi].key) === String(sel.selectedGroup.key)) { selectedIdx = gi; break }
+          }
+          var showAllQ = s.qualitiesExpanded || groups.length <= 6 || selectedIdx > 4
+          var shownG = showAllQ ? groups : groups.slice(0, 5)
+          var chooseGroup = function (g) {
+            var fp = s.pick.fps || 'auto'
+            var cp = s.pick.codec || 'auto'
+            var pool = g.variants || []
+            if (fp !== 'auto') {
+              var pf = pool.filter(function (v) { return String(Number(v.fps) || 0) === String(Number(fp)) })
+              if (pf.length) pool = pf; else fp = 'auto'
+            }
+            var cvals = codecValues(pool)
+            if (cp !== 'auto' && cvals.indexOf(cp) < 0) cp = 'auto'
+            setPick({ group: g.key, fps: fp, codec: cp })
+          }
+          var changeFps = function (value) {
+            var g = sel.selectedGroup
+            var cp = s.pick.codec || 'auto'
+            var pool = g ? (g.variants || []) : []
+            if (value !== 'auto') {
+              var pf = pool.filter(function (v) { return String(Number(v.fps) || 0) === String(Number(value)) })
+              if (pf.length) pool = pf
+            }
+            var cvals = codecValues(pool)
+            if (cp !== 'auto' && cvals.indexOf(cp) < 0) cp = 'auto'
+            setPick({ fps: value, codec: cp })
+          }
+          var changeCodec = function (value) {
+            var g = sel.selectedGroup
+            var fp = s.pick.fps || 'auto'
+            var pool = g ? (g.variants || []) : []
+            if (value !== 'auto') {
+              var pc = pool.filter(function (v) { return String(v.codec || '') === value })
+              if (pc.length) pool = pc
+            }
+            var fvals = fpsValues(pool)
+            if (fp !== 'auto' && fvals.indexOf(Number(fp)) < 0) fp = 'auto'
+            setPick({ codec: value, fps: fp })
+          }
+          blocks.push(h('div', { className: 'vlens-picker-block', key: 'video' },
+            h('div', { className: 'vlens-block-head' },
+              h('div', { className: 'vlens-block-titlewrap' },
+                h('span', { className: 'vlens-block-title' }, t('quality'), h('span', { className: 'vlens-count' }, t('qualityCount', { n: groups.length }))),
+                h('span', { className: 'vlens-hint-inline' }, t('qualityHint')),
+              ),
+              groups.length > 6 ? h('button', {
+                type: 'button', className: 'vlens-inline-link', 'aria-expanded': showAllQ ? 'true' : 'false',
+                onClick: function () { patch({ qualitiesExpanded: !s.qualitiesExpanded }) },
+              }, showAllQ ? t('lessQualities') : t('moreQualities', { n: groups.length - 5 })) : null,
+            ),
+            h('div', { className: 'vlens-qgrid', role: 'radiogroup', 'aria-label': t('quality') },
+              shownG.map(function (g, i) {
+                var on = Boolean(sel.selectedGroup && String(sel.selectedGroup.key) === String(g.key))
+                var gv = (on && sel.selectedVariant) ? sel.selectedVariant : (g.variants[0] || {})
+                var fullLabel = g.label || gv.groupLabel || gv.label || (gv.height ? gv.height + 'P' : t('videoLabel'))
+                var labelParts = String(fullLabel).split(' ')
+                var resText = labelParts[0]
+                var restText = labelParts.slice(1).join(' ')
+                var metaParts = []
+                if (Number(gv.fps) > 0) metaParts.push(gv.fps + 'fps')
+                if (gv.codec) metaParts.push(gv.codec)
+                return h('label', { key: 'g' + i + '-' + String(g.key), className: 'vlens-qcard' + (on ? ' is-on' : '') },
+                  h('input', { type: 'radio', className: 'vlens-radio', name: 'vlens-quality', checked: on, onChange: function () { chooseGroup(g) } }),
+                  h('span', { className: 'vlens-qrow' },
+                    h('span', { className: 'vlens-qname' },
+                      h('span', { className: 'vlens-qres' }, resText),
+                      restText ? h('span', { className: 'vlens-qlabel' }, restText) : null,
+                    ),
+                    h('span', { className: 'vlens-qcheck', 'aria-hidden': 'true' }, icon('check', 11)),
+                  ),
+                  h('span', { className: 'vlens-qmeta' },
+                    metaParts.length ? h('span', { className: 'vlens-qcodec' }, metaParts.join(' · ')) : null,
+                    (i === 0 && groups.length > 1) ? h('span', { className: 'vlens-chip-tag' }, t('recommended')) : null,
+                    g.variants.some(function (x) { return x.vip }) ? h('span', { className: 'vlens-chip-tag' }, t('vip')) : null,
+                  ),
+                )
+              })),
+            (function () {
+              var fpsOpts = sel.fpsOptions || []
+              var codecOpts = sel.codecOptions || []
+              if (!fpsOpts.length && !codecOpts.length) return null
+              var curFps = s.pick.fps || 'auto'
+              var curCodec = s.pick.codec || 'auto'
+              if (curFps !== 'auto' && fpsOpts.indexOf(Number(curFps)) < 0) curFps = 'auto'
+              if (curCodec !== 'auto' && codecOpts.indexOf(curCodec) < 0) curCodec = 'auto'
+              var fpsControl = fpsOpts.length
+                ? h('select', { id: 'vlens-fps', className: 'vlens-select', value: curFps, onChange: function (e) { changeFps(e.target.value) } },
+                    h('option', { value: 'auto' }, t('autoRecommended')),
+                    fpsOpts.map(function (f, i) { return h('option', { key: 'fps' + i, value: String(f) }, f + ' fps') }),
+                  )
+                : h('select', { id: 'vlens-fps', className: 'vlens-select', disabled: true }, h('option', { value: 'auto' }, t('fpsUnavailable')))
+              var codecControl = codecOpts.length
+                ? h('select', { id: 'vlens-codec', className: 'vlens-select', value: curCodec, onChange: function (e) { changeCodec(e.target.value) } },
+                    h('option', { value: 'auto' }, t('autoRecommended')),
+                    codecOpts.map(function (c, i) { return h('option', { key: 'codec' + i, value: c }, c) }),
+                  )
+                : h('select', { id: 'vlens-codec', className: 'vlens-select', disabled: true }, h('option', { value: 'auto' }, t('codecUnavailable')))
+              return h('details', { className: 'vlens-adv' },
+                h('summary', null, t('advancedOptions'), ' · ', t('advancedOptionsHint')),
+                h('div', { className: 'vlens-adv-grid' },
+                  h('label', { className: 'vlens-adv-field', htmlFor: 'vlens-fps' }, t('fpsLabel'), fpsControl),
+                  h('label', { className: 'vlens-adv-field', htmlFor: 'vlens-codec' }, t('codecLabel'), codecControl),
+                ),
+              )
+            })(),
+          ))
+        }
+
+        // 音轨
+        if (audios.length && (sel.mode === 'video' || sel.mode === 'audio')) {
+          blocks.push(h('div', { className: 'vlens-picker-block', key: 'audio' },
+            h('div', { className: 'vlens-block-head' },
+              h('span', { className: 'vlens-block-title' }, t('audioTrack')),
+              h('span', { className: 'vlens-hint-inline' }, sel.mode === 'audio' ? t('audioTrackHintAudio') : t('audioTrackHintVideo')),
+            ),
+            h('div', { className: 'vlens-audio-row' },
+              h('label', { className: 'vlens-sr', htmlFor: 'vlens-audio' }, t('audioTrack')),
+              h('select', { id: 'vlens-audio', className: 'vlens-select', value: s.pick.audioId || '', onChange: function (e) { setPick({ audioId: e.target.value }) } },
+                audios.map(function (a, i) { return h('option', { key: 'a' + i, value: a.id }, a.label || ((a.kbps || 0) + 'K')) })),
+              sel.mode === 'video' ? h('label', { className: 'vlens-check' },
+                h('input', { type: 'checkbox', checked: Boolean(s.pick.extraAudio), onChange: function (e) { var on = e.target.checked; setPick(on ? { extraAudio: true } : { extraAudio: false, audioMp3: false }) } }),
+                h('span', null, t('extraAudio')),
+              ) : null,
+              sel.mode === 'video' ? h('label', { className: 'vlens-check' + (s.pick.extraAudio ? '' : ' is-disabled') },
+                h('input', { type: 'checkbox', disabled: !s.pick.extraAudio, checked: Boolean(s.pick.audioMp3), onChange: function (e) { var on = e.target.checked; setPick(on ? { audioMp3: true, extraAudio: true } : { audioMp3: false }) } }),
+                h('span', null, t('toMp3')),
+              ) : null,
+            ),
+            sel.mode === 'video' && !s.pick.extraAudio ? h('p', { className: 'vlens-hint' }, t('toMp3Hint')) : null,
+          ))
+        }
+
+        // 图文图片
+        if (images.length) {
+          var imgSel = s.pick.imageIds || []
+          var imgCount = 0
+          for (var ii = 0; ii < images.length; ii++) if (imgSel.indexOf(images[ii].id) >= 0) imgCount += 1
+          var showAllI = s.imagesExpanded || images.length <= 12
+          var shownI = showAllI ? images : images.slice(0, 12)
+          blocks.push(h('div', { className: 'vlens-picker-block', key: 'images' },
+            h('div', { className: 'vlens-block-head' },
+              h('span', { className: 'vlens-block-title' }, t('images'), h('span', { className: 'vlens-count' }, t('imagesSelected', { n: imgCount, total: images.length }))),
+              h('div', { className: 'vlens-inline-actions' },
+                h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () { setPick({ imageIds: images.map(function (i) { return i.id }) }) } }, t('selectAll')),
+                h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () { setPick({ imageIds: [] }) } }, t('clearAll')),
+              ),
+            ),
+            h('div', { className: 'vlens-thumbs' },
+              shownI.map(function (im, i) {
+                var on = imgSel.indexOf(im.id) >= 0
+                return h('label', { key: 'im' + i + '-' + im.id, className: 'vlens-thumb' + (on ? ' is-on' : ''), title: im.label || '' },
+                  h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('imageIds', im.id) }, 'aria-label': t('selectImage', { n: i + 1 }) }),
+                  h(SafeImg, { src: imgUrl(im.url), alt: t('imageAlt', { n: i + 1 }), className: 'vlens-thumb-img', fallbackClass: 'vlens-thumb-fallback' }),
+                  h('span', { className: 'vlens-thumb-idx' }, '#' + (i + 1)),
+                  on ? h('span', { className: 'vlens-thumb-check' }, icon('check', 12)) : null,
+                )
+              })),
+            images.length > 12 ? h('div', { className: 'vlens-thumb-more' },
+              h('button', { type: 'button', className: 'vlens-inline-link', 'aria-expanded': s.imagesExpanded ? 'true' : 'false', onClick: function () { patch({ imagesExpanded: !s.imagesExpanded }) } },
+                s.imagesExpanded ? t('collapseImages') : t('showAllImages', { n: images.length }))) : null,
+          ))
+        }
+
+        // 附加素材
+        if (covers.length || avatar) {
+          blocks.push(h('div', { className: 'vlens-picker-block', key: 'attach' },
+            h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('attachments'))),
+            covers.length ? h('div', { className: 'vlens-subblock' },
+              h('div', { className: 'vlens-subblock-title' }, t('covers')),
+              h('div', { className: 'vlens-cover-opts' },
+                covers.map(function (c, i) {
+                  var on = (s.pick.coverIds || []).indexOf(c.id) >= 0
+                  return h('label', { key: 'cv' + i + '-' + c.id, className: 'vlens-cover-opt' + (on ? ' is-on' : ''), title: c.label || '' },
+                    h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('coverIds', c.id) }, 'aria-label': t('covers') + ' ' + (c.label || c.id) }),
+                    h(SafeImg, { src: imgUrl(c.url), alt: c.label || t('covers'), className: 'vlens-cover-thumb', fallbackClass: 'vlens-cover-thumb-fallback', iconSize: 14 }),
+                    h('span', null, c.label || c.id),
+                    on ? icon('check', 14) : null,
+                  )
+                })),
+            ) : null,
+            avatar ? h('label', { className: 'vlens-check vlens-avatar-check' },
+              h('input', { type: 'checkbox', checked: Boolean(s.pick.avatar), onChange: function (e) { setPick({ avatar: e.target.checked }) } }),
+              h(SafeImg, { src: imgUrl(avatar), alt: t('avatarAlt'), className: 'vlens-avatar-img', fallbackClass: 'vlens-avatar-fallback', iconSize: 13 }),
+              h('span', null, t('avatar')),
+            ) : null,
+          ))
+        }
+
+        var stepTitle = t('stepPick')
+        if (sel.pureAudio || (sel.mode === 'audio' && sel.hasVideo)) stepTitle = t('stepPickAudio')
+        else if (!videos.length && images.length) stepTitle = t('stepPickImages')
+        else if (sel.mode === 'none' && sel.hasVideo) stepTitle = t('stepPickExtras')
+        return h('section', { className: 'vlens-picker-section', 'aria-label': stepTitle },
+          h('div', { className: 'vlens-section-head', style: { marginTop: '16px' } },
+            h('span', { className: 'vlens-step', 'aria-hidden': 'true' }, '2'),
+            h('h2', { className: 'vlens-section-title' }, stepTitle),
+          ),
+          h('div', { className: 'vlens-card vlens-picker' }, blocks),
+        )
+      }
+
+      function renderActionBar(sel) {
+        var noteEl = null
+        if (s.submitErr) noteEl = h('p', { className: 'vlens-action-note is-error', role: 'alert' }, s.submitErr)
+        else if (s.submitNote) noteEl = h('p', { className: 'vlens-action-note is-ok', role: 'status' }, s.submitNote)
+        var summary = sel.hasAny
+          ? h('span', { className: 'vlens-action-summary' }, h('strong', null, t('selectedPrefix') + '：'), sel.summary.join(' · '))
+          : h('span', { className: 'vlens-action-summary' }, t('nothingSelected'))
+        var btn = h('button', {
+          type: 'button', className: 'vlens-btn vlens-btn-primary', disabled: s.submitBusy || !sel.hasAny, onClick: doDownload,
+        },
+          s.submitBusy ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('submitting'))) : icon('download', 15),
+          s.submitBusy ? null : h('span', null, t('download')),
+        )
+        return h('div', { className: 'vlens-actionbar' },
+          h('div', { className: 'vlens-action-info' }, summary, noteEl),
+          h('div', { className: 'vlens-action-buttons' }, btn),
+        )
+      }
+
+      function renderJob(j) {
+        var stt = jobStats(j)
+        var items = stt.items
+        var isRunning = j.status === 'running'
+        var canceled = j.status === 'canceled'
+        var expanded = Boolean(s.jobExpand && s.jobExpand[j.id])
+        var cancelling = Boolean(s.cancelling && s.cancelling[j.id])
+        var hasItemErr = stt.error > 0
+        var tone = j.status === 'error' ? 'error' : (j.status === 'canceled' ? 'idle' : (isRunning ? 'running' : (hasItemErr ? 'warn' : 'success')))
+        var statusLabel = j.status === 'error' ? t('jobError') : (j.status === 'canceled' ? t('jobCanceled') : (isRunning ? t('jobRunning') : (hasItemErr ? t('jobDonePartial') : t('jobDone'))))
+        var statusIcon = isRunning ? h('span', { className: 'vlens-spinner' }) : (j.status === 'error' ? icon('alert', 13) : (j.status === 'canceled' ? icon('x', 13) : (hasItemErr ? icon('alert', 13) : icon('check', 13))))
+        var title = j.title || t('untitled')
+        var pctText = ''
+        if (isRunning) {
+          pctText = (stt.pct !== null ? stt.pct + '%' : t('itemWorking'))
+          if (stt.total > 0) pctText += ' · ' + t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
+          if (stt.working > 0 && items.some(function (it) { return it.status === 'muxing' })) pctText += ' · ' + t('itemMerging')
+        } else if (!canceled && stt.total > 3) {
+          pctText = t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
+          if (stt.error > 0) pctText += ' · ' + t('itemsFailed', { n: stt.error })
+        }
+        var bar = null
+        if (isRunning) {
+          var barProps = {
+            className: 'vlens-bar' + (stt.indeterminate ? ' is-indeterminate' : ''), role: 'progressbar',
+            'aria-label': t('progressLabel', { title: title }), 'aria-valuemin': 0, 'aria-valuemax': 100,
+          }
+          if (stt.pct !== null) barProps['aria-valuenow'] = stt.pct
+          else barProps['aria-valuetext'] = t('jobRunning')
+          bar = h('div', barProps, h('div', { className: 'vlens-bar-fill', style: stt.pct !== null && !stt.indeterminate ? { width: stt.pct + '%' } : undefined }))
+        }
+        var showAllItems = items.length <= 3 || expanded
+        var itemRows = !canceled && showAllItems ? items.map(function (it, idx) {
+          var ic = it.status === 'done' ? icon('check', 11) : (it.status === 'error' ? icon('alert', 11) : (it.status === 'muxing' ? h('span', { className: 'vlens-spinner' }) : h('span', { className: 'vlens-spinner' })))
+          var txt = it.status === 'done' ? '' : (it.status === 'error' ? t('itemError') : (it.status === 'muxing' ? t('itemMerging') : t('itemWorking')))
+          return h('div', { className: 'vlens-job-item' + (it.status === 'error' ? ' is-error' : ''), key: 'it' + idx },
+            ic,
+            h('span', { className: 'vlens-job-item-label', title: it.label || '' }, (it.label || it.kind || '…') + (txt ? ' · ' + txt : '')),
+            it.status === 'error' && it.error && !(j.status === 'error' && items.length === 1) ? h('span', { className: 'vlens-job-item-error', title: it.error }, it.error) : null,
+          )
+        }) : []
+        var itemsToggle = !canceled && items.length > 3
+          ? h('div', { className: 'vlens-job-actions' },
+            h('button', { type: 'button', className: 'vlens-inline-link', 'aria-expanded': expanded ? 'true' : 'false', onClick: function () { toggleJob(j.id) } },
+              expanded ? t('hideItems') : t('showItems', { n: items.length }))) : null
+        var errText = canceled ? '' : (j.error || '')
+        if (!canceled && j.status === 'error' && !errText) {
+          for (var ei = 0; ei < items.length; ei++) if (items[ei].error) { errText = items[ei].error; break }
+        }
+        var firstItemErr = ''
+        if (!canceled && j.status !== 'error' && stt.error > 0) {
+          for (var fi = 0; fi < items.length; fi++) if (items[fi].error) { firstItemErr = items[fi].error; break }
+        }
+        var retryable = j.status === 'error' && s.lastSubmit && s.lastSubmit.jobId === j.id
+        var actions = []
+        if (retryable) actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: retryJob }, icon('refresh', 13), h('span', null, t('retryJob'))))
+        return h('article', { className: 'vlens-job', key: j.id },
+          h('div', { className: 'vlens-job-top' },
+            h('span', { className: 'vlens-job-title', title: title }, title),
+            h('span', { className: 'vlens-status is-' + tone, 'aria-live': 'polite' }, statusIcon, h('span', null, statusLabel)),
+            isRunning ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: cancelling, onClick: function () { cancelJob(j.id) } }, cancelling ? t('canceling') : t('cancel')) : null,
+          ),
+          bar,
+          pctText ? h('div', { className: 'vlens-job-meta' }, h('span', null, pctText)) : null,
+          itemRows.length ? h('div', { className: 'vlens-job-items' + (items.length > 3 ? ' is-scroll' : '') }, itemRows) : null,
+          errText ? h('div', { className: 'vlens-job-error', title: errText }, errText) : null,
+          firstItemErr ? h('div', { className: 'vlens-job-error', title: firstItemErr }, t('itemsFailed', { n: stt.error }) + '：' + firstItemErr) : null,
+          itemsToggle,
+          actions.length ? h('div', { className: 'vlens-job-actions' }, actions) : null,
+        )
+      }
+
+      function renderQueue() {
+        var jobs = (s.jobs || []).slice().sort(function (a, b) {
+          var ra = a.status === 'running' ? 1 : 0, rb = b.status === 'running' ? 1 : 0
+          if (ra !== rb) return rb - ra
+          return (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0)
+        })
+        var runningCount = 0
+        for (var i = 0; i < jobs.length; i++) if (jobs[i].status === 'running') runningCount += 1
+        var body
+        if (!s.jobsLoaded && !s.jobsErr) {
+          body = h('div', null,
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '44px', marginBottom: '8px' } }),
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '44px' } }))
+        } else if (s.jobsErr && jobs.length === 0) {
+          body = h('div', { className: 'vlens-alert', role: 'alert' },
+            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+            h('div', { className: 'vlens-alert-body' },
+              h('div', { className: 'vlens-alert-title' }, t('queueLoadFailed')),
+              h('div', { className: 'vlens-alert-msg' }, s.jobsErr),
+              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadJobs }, t('retry')))))
+        } else if (jobs.length === 0) {
+          body = h('div', { className: 'vlens-empty' },
+            h('span', { className: 'vlens-empty-icon' }, icon('download', 18)),
+            h('p', { className: 'vlens-empty-title' }, t('queueEmptyTitle')),
+            h('p', { className: 'vlens-empty-desc' }, t('queueEmptyDesc')))
+        } else {
+          body = h('div', { className: 'vlens-queue-list' }, jobs.map(renderJob))
+        }
+        return h('section', { className: 'vlens-card vlens-panel-card', 'aria-labelledby': 'vlens-queue-title' },
+          h('div', { className: 'vlens-card-head' },
+            h('div', { className: 'vlens-card-title-row' },
+              h('h2', { id: 'vlens-queue-title', className: 'vlens-card-title' }, t('downloadQueue')),
+              runningCount > 0 ? h('span', { className: 'vlens-count' }, t('queueRunningCount', { n: runningCount })) : null,
+            ),
+            h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', onClick: loadJobs, 'aria-label': t('refresh') }, icon('refresh', 13)),
+          ),
+          s.queueErr ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.queueErr)) : null,
+          s.jobsErr && jobs.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.jobsErr)) : null,
+          body,
+        )
+      }
+
+      function renderHistory() {
+        var items = s.history || []
+        var shown = items.slice(0, s.historyShown || 60)
+        var remaining = items.length - shown.length
+        var groups = historyGroups(shown)
+        var saveDir = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
+        var loading = s.historyLoading && !s.historyLoaded
+        var head = h('div', { className: 'vlens-card-head' },
+          h('div', { className: 'vlens-card-title-row' },
+            h('h2', { id: 'vlens-history-title', className: 'vlens-card-title' }, t('history')),
+            items.length ? h('span', { className: 'vlens-count' }, t('historyCount', { n: items.length })) : null,
+          ),
+          h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: s.historyLoading, onClick: loadHistory },
+            s.historyLoading ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('loading'))) : icon('refresh', 13),
+            s.historyLoading ? null : h('span', null, t('refresh'))),
+        )
+        var body
+        if (loading) {
+          body = h('div', null,
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px', marginBottom: '6px' } }),
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px', marginBottom: '6px' } }),
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px' } }))
+        } else if (s.historyErr && items.length === 0) {
+          body = h('div', { className: 'vlens-alert', role: 'alert' },
+            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+            h('div', { className: 'vlens-alert-body' },
+              h('div', { className: 'vlens-alert-title' }, t('historyLoadFailed')),
+              h('div', { className: 'vlens-alert-msg' }, s.historyErr),
+              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadHistory }, t('retry')))))
+        } else if (items.length === 0) {
+          body = h('div', { className: 'vlens-empty' },
+            h('span', { className: 'vlens-empty-icon' }, icon('folder', 18)),
+            h('p', { className: 'vlens-empty-title' }, t('historyEmptyTitle')),
+            h('p', { className: 'vlens-empty-desc' }, t('historyEmptyDesc')))
+        } else {
+          var groupsEl = groups.map(function (g) {
+            return h('div', { key: g.key },
+              h('div', { className: 'vlens-history-group' }, g.label),
+              g.items.map(function (f) {
+                var kind = fileKind(f.name)
+                var ic = kind === 'video' ? 'video' : (kind === 'audio' ? 'music' : (kind === 'image' ? 'image' : 'file'))
+                var metaParts = []
+                var d = dirOf(f.rel)
+                if (d) metaParts.push(d)
+                var sz = fmtSize(f.size)
+                if (sz) metaParts.push(sz)
+                var tm = fmtHistoryTime(f.mtime)
+                if (tm) metaParts.push(tm)
+                var openErr = s.openErrors && s.openErrors[f.path] ? s.openErrors[f.path] : ''
+                return h('div', { key: f.path },
+                  h('div', { className: 'vlens-file-row' },
+                    h('span', { className: 'vlens-file-icon', 'aria-hidden': 'true' }, icon(ic, 15)),
+                    h('div', { className: 'vlens-file-main' },
+                      h('span', { className: 'vlens-file-name', title: f.path }, f.name || f.rel || ''),
+                      h('span', { className: 'vlens-file-meta', title: f.path }, metaParts.join(' · ')),
+                    ),
+                    h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.opening === f.path, onClick: function () { openFile(f.path) } },
+                      s.opening === f.path ? t('opening') : t('open')),
+                  ),
+                  openErr ? h('div', { className: 'vlens-row-error', role: 'alert' }, openErr) : null,
+                )
+              }),
+            )
+          })
+          body = h('div', null,
+            h('div', { className: 'vlens-history-list' }, groupsEl),
+            remaining > 0 ? h('div', { className: 'vlens-history-more' },
+              h('button', {
+                type: 'button', className: 'vlens-inline-link',
+                onClick: function () { patch({ historyShown: (s.historyShown || 60) + 60 }) },
+              }, t('showMoreHistory', { n: remaining }))) : null)
+        }
+        var saveDirBar = null
+        if (saveDir || s.settings || s.settingsLoadErr) {
+          if (s.saveDirEditing) {
+            saveDirBar = h('div', { className: 'vlens-history-save' },
+              h('div', { className: 'vlens-history-save-edit' },
+                h('label', { className: 'vlens-sr', htmlFor: 'vlens-history-dir' }, t('saveDir')),
+                h('div', { className: 'vlens-history-save-line' },
+                  h('input', {
+                    id: 'vlens-history-dir', className: 'vlens-input', value: s.saveDirDraft, placeholder: t('saveDirPlaceholder'),
+                    spellCheck: false, autoComplete: 'off', autoFocus: true, disabled: s.saveDirSaving,
+                    'aria-invalid': s.saveDirErr ? 'true' : 'false', 'aria-describedby': 'vlens-history-save-hint',
+                    onChange: function (e) { patch({ saveDirDraft: e.target.value, saveDirErr: '' }) },
+                    onKeyDown: function (e) {
+                      if (e.key === 'Enter' && !s.saveDirSaving) { e.preventDefault(); saveHistoryDir() }
+                      else if (e.key === 'Escape' && !s.saveDirSaving) closeSaveDirEditor()
+                    },
+                  }),
+                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-primary', disabled: s.saveDirSaving, onClick: saveHistoryDir }, s.saveDirSaving ? t('saving') : t('save')),
+                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.saveDirSaving, onClick: closeSaveDirEditor }, t('cancel')),
+                ),
+                h('p', { className: 'vlens-history-save-hint', id: 'vlens-history-save-hint' }, t('saveDirHint')),
+                s.saveDirErr ? h('p', { className: 'vlens-history-save-error', role: 'alert' }, s.saveDirErr) : null,
+              ),
+            )
+          } else {
+            saveDirBar = h('div', { className: 'vlens-history-save' },
+              h('div', { className: 'vlens-history-save-row' },
+                h('span', { className: 'vlens-history-save-icon', 'aria-hidden': 'true' }, icon('folder', 15)),
+                h('span', { className: 'vlens-history-save-text', title: saveDir || '' }, saveDir || t('saveDirNotSet')),
+                s.saveDirSaved ? h('span', { className: 'vlens-history-save-ok', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null,
+                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', 'aria-label': t('changeSaveDirLabel'), title: t('changeSaveDirLabel'), disabled: s.saveDirPicking || s.saveDirSaving, onClick: pickSaveDir }, s.saveDirPicking ? h('span', { className: 'vlens-spinner' }) : icon('folder', 14), h('span', null, s.saveDirPicking ? t('pickingFolder') : t('changeSaveDir'))),
+              ),
+            )
+          }
+        }
+        return h('section', { className: 'vlens-card vlens-panel-card', 'aria-labelledby': 'vlens-history-title' },
+          head,
+          s.historyErr && items.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.historyErr)) : null,
+          body,
+          saveDirBar,
+        )
+      }
+
+      // ===================================================================
+      // 组装
+      // ===================================================================
+      var info = s.info
+      var assets = info ? (info.assets || {}) : {}
+      var sel = info ? buildSelection(info, s.pick) : null
+      var infoSection = null
+      if (s.phase === 'error') infoSection = renderParseError()
+      else if (s.phase === 'parsing') infoSection = renderParsing()
+      else if (info) infoSection = h('div', null, renderMedia(info, assets), renderPicker(info, sel))
+
+      var urlSection = h('section', { className: 'vlens-card vlens-urlcard vlens-url-section', 'aria-label': t('stepParse') },
+        h('div', { className: 'vlens-section-head' },
+          h('span', { className: 'vlens-step', 'aria-hidden': 'true' }, '1'),
+          h('h2', { className: 'vlens-section-title' }, t('stepParse')),
+        ),
+        h('label', { className: 'vlens-field-label', htmlFor: 'vlens-url' }, t('urlLabel')),
+        h('div', { className: 'vlens-inline' },
+          h('div', { className: 'vlens-input-wrap' },
+            h('span', { className: 'vlens-input-icon' }, icon('link', 16)),
+            h('input', {
+              id: 'vlens-url', className: 'vlens-input vlens-url-input', type: 'text', inputMode: 'url', autoComplete: 'off', spellCheck: false,
+              'aria-describedby': 'vlens-url-hint',
+              placeholder: t('urlPlaceholder'), value: s.url, disabled: s.phase === 'parsing',
+              onChange: function (e) {
+                var v = e.target.value
+                if (v === s.url) return
+                patch({ url: v, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '', lastSubmit: null })
+              },
+              onPaste: function (e) {
+                var text = ''
+                try { text = e.clipboardData ? e.clipboardData.getData('text') : '' } catch (err) { text = '' }
+                var pastedUrl = extractUrl(text)
+                if (pastedUrl && pastedUrl !== String(text || '').trim()) {
+                  e.preventDefault()
+                  patch({ url: pastedUrl, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '', lastSubmit: null })
+                }
+              },
+              onKeyDown: function (e) { if (e.key === 'Enter' && s.phase !== 'parsing' && String(s.url || '').trim()) doProbe() },
+            }),
+            s.url && s.phase !== 'parsing' ? h('button', {
+              type: 'button', className: 'vlens-input-clear', 'aria-label': t('clearUrl'), title: t('clearUrl'),
+              onClick: function () {
+                patch({ url: '', info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '', lastSubmit: null })
+                setTimeout(function () { var el = document.getElementById('vlens-url'); if (el) el.focus() }, 0)
+              },
+            }, icon('x', 14)) : null,
+          ),
+          h('button', {
+            type: 'button', className: 'vlens-btn vlens-btn-primary vlens-parse-btn',
+            disabled: s.phase === 'parsing' || !String(s.url || '').trim(), onClick: doProbe,
+          }, s.phase === 'parsing'
+            ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('parsing')))
+            : t('parse')),
+        ),
+        h('p', { className: 'vlens-hint', id: 'vlens-url-hint' }, t('urlHint')),
+      )
+
+      var leftCol = h('div', { className: 'vlens-col vlens-main-col' },
+        urlSection,
+        infoSection,
+        s.phase === 'idle' && !info ? renderGuide() : null,
+        info && sel ? renderActionBar(sel) : null,
+      )
+      var sideCol = h('aside', { className: 'vlens-col vlens-side', 'aria-label': t('downloadQueue') },
+        renderQueue(),
+        renderHistory(),
+      )
+      var mainBody = h('div', { className: 'vlens-body' },
+        h('div', { className: 'vlens-grid' }, leftCol, sideCol),
+      )
+      return h('div', { className: 'vlens-root' },
+        h('style', null, CSS),
+        head,
+        isSettings ? renderSettings() : mainBody,
+      )
+    }
+
+    // =====================================================================
+    // 注册
+    // =====================================================================
+
+    function start(ctx) {
+      ctx.slots.inject('sidebar.panellist', function () {
+        return ctx.slots.register(
+          { name: 'sidebar.panellist', id: 'vlens', order: 31, label: function () { return t('title') } },
+          SidebarIcon,
+        )
+      })
+      ctx.slots.inject('main', function () {
+        return ctx.slots.register({ name: 'main', key: 'vlens' }, Panel)
+      })
+    }
+
+    function apply(ctx) {
+      if (!React || !h) {
+        console.error('[dsh-media-video-downloader-pro] react unavailable; plugin stays inert')
+        return
+      }
+      try { bindLocale(ctx) } catch (error) { console.error('[dsh-media-video-downloader-pro] locale setup failed', error) }
+      try { start(ctx) } catch (error) { console.error('[dsh-media-video-downloader-pro] apply failed', error) }
+    }
+
+    module.exports = { name: NS, inject: ['slots', 'locale'], apply: apply }
+    return module.exports
+  },
+})

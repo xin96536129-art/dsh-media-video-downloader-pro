@@ -1,0 +1,72 @@
+{
+    "name": "dsh-media-video-downloader-pro",
+    "version": "1.0.0",
+    "description": "视频理解与下载插件：B站/抖音/小红书原生解析（多画质、音轨、封面、图文原图、头像）+ yt-dlp 1000+ 站点 + 浏览器兜底；「视频下载」蓝白双栏面板（画质优先、明暗主题、响应式、i18n）；先理解再下载，面板只负责下载。",
+    "keywords": [
+        "dsh",
+        "dsh-plugin",
+        "deepseek-harness",
+        "video",
+        "video-understanding",
+        "bilibili",
+        "douyin",
+        "xiaohongshu",
+        "youtube",
+        "tiktok",
+        "keyframe",
+        "yt-dlp",
+        "no-watermark",
+        "download-manager"
+    ],
+    "type": "module",
+    "main": "./lib/index.js",
+    "exports": {
+        ".": "./lib/index.js",
+        "./cordis.patch.yml": "./cordis.patch.yml",
+        "./package.json": "./package.json",
+        "./client": "./client.js"
+    },
+    "files": [
+        "lib",
+        "client.js",
+        "cordis.patch.yml",
+        "README.md",
+        "README.en.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "scripts",
+        "vendor"
+    ],
+    "dsh": {
+        "bundle": {
+            "patch": "./cordis.patch.yml"
+        },
+        "engines": {
+            "dsh": ">=0.2.0-rc.2"
+        },
+        "client": {
+            "platform": "web",
+            "immediately": true,
+            "external": [
+                "react"
+            ]
+        }
+    },
+    "engines": {
+        "node": ">=22"
+    },
+    "license": "MIT",
+    "author": "xin96536129-art",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/xin96536129-art/dsh-media-video-downloader-pro.git"
+    },
+    "homepage": "https://github.com/xin96536129-art/dsh-media-video-downloader-pro#readme",
+    "bugs": {
+        "url": "https://github.com/xin96536129-art/dsh-media-video-downloader-pro/issues"
+    },
+    "scripts": {
+        "test": "node test/client-harness.mjs && node test/client-source.mjs && node test/regression.mjs && node test/douyin-quality.mjs && node test/quality.mjs && node test/engine-selection.mjs && node test/privacy.mjs && node test/harness.mjs && node test/api-harness.mjs",
+        "selfcheck": "node scripts/selfcheck.mjs"
+    }
+}
