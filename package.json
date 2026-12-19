@@ -1,7 +1,7 @@
 {
     "name": "dsh-media-video-downloader-pro",
-    "version": "1.0.0",
-    "description": "视频理解与下载插件：B站/抖音/小红书原生解析（多画质、音轨、封面、图文原图、头像）+ yt-dlp 1000+ 站点 + 浏览器兜底；「视频下载」蓝白双栏面板（画质优先、明暗主题、响应式、i18n）；先理解再下载，面板只负责下载。",
+    "version": "2.0.0",
+    "description": "视频理解与下载：B站、抖音、小红书原生解析，yt-dlp 与浏览器兜底。会话中按时间段抽帧、拼图和放大；侧栏预览封面、选择画质与素材、跟踪任务和查找文件。",
     "keywords": [
         "dsh",
         "dsh-plugin",
@@ -27,15 +27,23 @@
         "./client": "./client.js"
     },
     "files": [
-        "lib",
+        "lib/**/*.js",
+        "lib/**/*.mjs",
+        "lib/courtyard.webp",
+        "lib/courtyard-wide.webp",
         "client.js",
         "cordis.patch.yml",
         "README.md",
         "README.en.md",
         "CHANGELOG.md",
         "LICENSE",
-        "scripts",
-        "vendor"
+        "scripts/*.mjs",
+        "vendor/yt_dlp/**/*.py",
+        "vendor/yt_dlp/**/*.js",
+        "vendor/yt_dlp-*.dist-info/**",
+        "vendor/share/doc/yt_dlp/README.txt",
+        "!**/__pycache__/**",
+        "!**/*.py[co]"
     ],
     "dsh": {
         "bundle": {
@@ -66,7 +74,7 @@
         "url": "https://github.com/xin96536129-art/dsh-media-video-downloader-pro/issues"
     },
     "scripts": {
-        "test": "node test/client-harness.mjs && node test/client-source.mjs && node test/regression.mjs && node test/douyin-quality.mjs && node test/quality.mjs && node test/engine-selection.mjs && node test/privacy.mjs && node test/harness.mjs && node test/api-harness.mjs",
+        "test": "node scripts/run-tests.mjs",
         "selfcheck": "node scripts/selfcheck.mjs"
     }
 }

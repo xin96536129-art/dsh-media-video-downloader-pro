@@ -19,6 +19,7 @@ ok(heightLabel(4320) === '8K' && heightLabel(2880) === '5K' && heightLabel(2160)
 
 const info = {
   formats: [
+    { format_id: 'audio', vcodec: 'none', acodec: 'mp4a', ext: 'm4a' },
     { format_id: 'h264-1080-30', height: 1080, width: 1920, fps: 30, vcodec: 'avc1.640028', acodec: 'none', ext: 'mp4', filesize: 1000 },
     { format_id: 'hevc-1080-30', height: 1080, width: 1920, fps: 30, vcodec: 'hev1.1.6', acodec: 'none', ext: 'mp4', filesize: 800 },
     { format_id: 'av1-1080-30', height: 1080, width: 1920, fps: 30, vcodec: 'av01.0', acodec: 'none', ext: 'mp4', filesize: 600 },
@@ -114,6 +115,14 @@ ok(engineSrc.bili.includes('const wantsVideo = hasVideoPick(pick)')
   && engineSrc.index.includes('video = findPickedVideo(list, pick)'),
   '所有引擎的视频选择 gate 支持 videoId-only pick，并复用 findPickedVideo')
 ok(engineSrc.index.includes('ffprobePathCache = null'), '更新设置时清空 ffprobe 路径缓存')
-ok(engineSrc.index.includes("list.length > 1 ? ' [%(format_id)s]' : ''"), 'yt-dlp 多格式候选输出模板带 format_id，避免不同编码同名跳过')
+// 输出模板由 ytdlp-transfer.test.mjs 执行并检查真实参数，不依赖入口的源码布局。
+const mixed = buildYtdlpVariants({ formats: [1080, 720, 480].map(width => ({
+  width, height: 1920, format_id: String(width), vcodec: 'avc1', acodec: 'none', fps: 30,
+})) })
+ok(mixed.map(f => f.height).join(',') === '1080,720,480' && !mixed.some(f => f.merge), '同高竖片逐条按短边分组，静音源不请求不存在的音轨')
+ok(chooseVariantByPreset(mixed, 'hd').id === '720', '竖屏 HD 精确命中短边')
+ok(!chooseVariantByPreset([{height: 0}, {height: 'bad'}, {qn: 80}, {height: -2}], 'sd'), '未知高度或平台编号不能当作低清分辨率')
+ok(!chooseVariantByPreset(mixed, 'typo'), '非法预设不升级到最高画质')
+ok(buildYtdlpVariants({ formats: [{ ...info.formats[1], height: 480 }, info.formats.at(-1)] })[0].id === 'muxed-480', '没有独立音轨时同档优先有声格式')
 
 console.log(`\n=== 通过 ${passed} 项 ===`)

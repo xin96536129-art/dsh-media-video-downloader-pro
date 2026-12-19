@@ -2,6 +2,16 @@
 
 All notable changes to `dsh-media-video-downloader-pro` are documented here. Versions follow SemVer.
 
+## 2.0.0 - 2026-12-19
+
+- Reworked the download panel around locally bundled courtyard artwork, responsive layouts, a keyboard-accessible cover preview, track and stream estimates, file filtering and live byte counts. Surface FFmpeg requirements before starting a job.
+- Added session-scoped `status` / `cancel`, bounded frame windows (`startSec`, `endSec`, `maxFrames`), and independent evidence folders. Render contact sheets in one FFmpeg pass per page in the normal case, including single-cell pages.
+- Unified jobs, selection validation, transfer cleanup and artwork handling. Fixed portrait quality caps, exact stream selection, cancellation races, failed-transfer file handling and credential forwarding to third-party media. Use structured yt-dlp progress and final-path events.
+- Fixed stale queue and settings responses, folder editing, duplicate submissions and retry ownership. Progress is indeterminate while totals are unknown. QR polling is sequential and bounded.
+- **Breaking API migration**: reload the panel with the backend. Download plans stay server-side; use `info.ref` and image handles. `/open` now requires a POST JSON body. Tool probe metadata excludes signed links. State and settings writes are serialized and atomic.
+- Added isolated media and failure-path tests and a cross-platform archive check. The package allowlist excludes stale Python bytecode (which can embed local paths), cache directories and unused executables.
+- Verified on DSH 0.3.0-rc.2: structure and offline suites pass; the vendored yt-dlp, FFmpeg muxing and sheet pipeline run against loopback media. Install from the v2.0.0 GitHub Release assets.
+
 ## 1.0.0 - 2026-12-17
 
 **First public release of `dsh-media-video-downloader-pro`** (package name `dsh-media-video-downloader-pro`, panel 「视频下载」, tool `video_lens`).

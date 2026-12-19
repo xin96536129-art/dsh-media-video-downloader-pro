@@ -35,8 +35,12 @@ for (const tok of [
   '--dsw-alias-state-success-primary', '--dsw-alias-state-warn-primary', '--dsw-alias-state-error-primary',
   '--vlens-success-text', '--vlens-warn-text', '--vlens-error', '--vlens-link', '--vlens-primary-fill',
 ]) ok(code.includes(tok), '主题变量存在：' + tok)
-ok(code.includes('@media (max-width:900px)'), '窄屏断点 @media (max-width:900px)')
-ok(/\.vlens-main-col\s*\{\s*display:contents;/.test(code), '窄屏 grid 级 sticky：main-col display:contents')
+for (const alias of ['state-business-primary', 'button-info-fill', 'card-fill', 'interactive-bg-hover', 'label-primary-foreground', 'label-on-color']) {
+  ok(!code.includes(`var(--dsw-alias-${alias})`), `非标准别名须提供回退：${alias}`)
+}
+ok(code.includes('container:vlens / inline-size') && /@container vlens \(max-width:900px\)\s*\{\s*\.vlens-grid\.is-ready\s*\{ grid-template-columns:minmax\(0,1fr\)/.test(code), '按面板宽度而非整页视口切换单栏')
+ok(/\.vlens-actionbar\s*\{\s*position:sticky;/.test(code) && code.includes('env(safe-area-inset-bottom)') && code.includes('scroll-padding:'), '贴底操作区避开安全区且键盘焦点可滚动到可见位置')
+ok(code.includes("h('dialog'") && code.includes('modal.current.showModal()') && code.includes("'aria-haspopup': 'dialog'"), '原生无障碍预览，不用页面全局键盘事件')
 ok(code.includes('prefers-reduced-motion'), '尊重 reduced-motion')
 ok(code.includes("role: 'progressbar'") && code.includes("'aria-live'") && code.includes("'aria-describedby'"), '进度/播报/描述关联 ARIA')
 ok(code.includes("role: 'radiogroup'") && code.includes("name: 'vlens-quality'"), '画质 chips 为原生 radiogroup/radio')
@@ -125,6 +129,7 @@ ok(code.includes('if (sel.modes.length > 1)') && code.includes('else if (sel.pur
 ok(!code.includes('vlens-modebar') && !code.includes('vlens-picker-foot') && !code.includes('otherWays'), '无遗留的模式横幅 / 底部入口代码与文案')
 ok(code.includes('stepPickImages') && code.includes('stepPickAudio') && code.includes('stepPickExtras'), '步骤标题随内容动态变化（图文 / 音频 / 附加素材）')
 ok(code.includes('vlens-history-save') && code.includes('saveHistoryDir') && code.includes("post('/settings'"), '已下载卡片内联修改保存路径（复用 /settings，不跳设置页）')
+ok(code.includes('onClick: function () { saveHistoryDir() }') && !code.includes('onClick: saveHistoryDir'), '点击保存时不将点击事件绑定成目录参数')
 ok(code.includes("post('/folder-picker'") && code.includes('pickSaveDir') && code.includes('saveDirPicking'), '「更改」优先调用系统文件夹选择器；取消不报错、失败回退手动输入')
 ok(code.includes('function extractUrl(text)') && code.includes('onPaste:') && code.includes('noUrlInText'), '分享文案粘贴：自动提取链接，无链接给出明确错误')
 try {

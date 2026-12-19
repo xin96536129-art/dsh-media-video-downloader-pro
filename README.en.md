@@ -3,11 +3,10 @@
 A DeepSeek Harness (DSH) plugin for **understanding and downloading videos / image posts**.
 
 - Chat tool `video_lens`: **understand first, then decide whether to download** — sample frames into timestamped contact sheets (videos) or download original images into numbered sheets (image posts), then let the model read them with `read_image`.
-- Sidebar panel **「视频下载」 / Video Download**: **download only**. The default weight order is **download mode first** (`Video` / `Audio only (MP3)` / `Skip video`), then the large **video quality cards** (resolution, codec, recommended/VIP, best available selected by default), audio track, and extras (covers, image-post images, author avatar).
-- Files are saved to an ordinary folder shared by **all sessions and projects**; the Downloads list scans that folder. Change the save folder right inside the Downloads card with the native OS folder picker.
-- Lights-out design: blue/white Quiet Workbench built on DSH theme tokens (`--dsw-alias-*`); light and dark themes are both verified. Wide screens use two columns (workbench on the left, queue & downloads on the right); below 900px it becomes a single column with a sticky summary/action bar.
+- In the **Video Download** panel, inspect a link, preview the cover and choose what to save. Inspection never starts a download. The destination folder below the link is shared by **all sessions and projects**.
+- The panel ships two local crops of a sandstone courtyard. Controls follow the host's light or dark theme. After inspection the artwork contracts. Panels wider than 900px show selection and activity side by side; narrower panels stack them with a sticky selection summary.
 
-Current version: **1.0.0**
+Current version: **2.0.0**
 
 ## Installation
 
@@ -18,13 +17,13 @@ Install as a DSH bundle from GitHub (recommended):
 dsh plugin --profile desktop add github:xin96536129-art/dsh-media-video-downloader-pro
 
 # or use the prebuilt tarball attached to the GitHub Release
-dsh plugin --profile desktop add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v1.0.0/dsh-media-video-downloader-pro-1.0.0.tgz
+dsh plugin --profile desktop add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.0.0/dsh-media-video-downloader-pro-2.0.0.tgz
 
 # local development: link the checkout
 dsh plugin --profile desktop add ./dsh-media-video-downloader-pro
 
 # or from an unpacked release archive
-dsh plugin --profile desktop add ./dsh-media-video-downloader-pro-1.0.0
+dsh plugin --profile desktop add ./dsh-media-video-downloader-pro-2.0.0
 
 # npm publishing is not yet enabled for this package
 ```
@@ -33,25 +32,26 @@ Restart DSH after installing or changing server-side code (the host caches plugi
 
 Requirements:
 
-- DSH `>=0.2.0-rc.2` (tested on DSH 0.3.0-rc.2), Node.js `>=22`, Python 3.
-- `ffmpeg` on `PATH` (or set `ffmpegPath` in the plugin config; an executable or its folder both work). `yt-dlp` is vendored under `vendor/` and invoked via Python; no separate install is needed.
+- DSH `>=0.2.0-rc.2`, Node.js `>=22`. The bundled yt-dlp module requires Python 3.11+ (also checks `py -3` on Windows). Alternatively use a standalone yt-dlp executable via `ytdlpPath` or PATH. Global yt-dlp configuration is ignored.
+- Install `ffmpeg` and `ffprobe` on PATH, or set `ffmpegPath` to the executable or its folder.
 - Optional: log in to Bilibili (QR code or Cookie) to unlock 1080P / higher frame rates / 4K / HDR / 8K, depending on your account and the video itself.
 
 ## Features
 
 ### Download panel (`视频下载`)
 
-1. Paste a video / image-post link → **Parse** (Enter works too; the input has a clear button). Parse failures show the complete error with retry.
-2. A media card shows cover, title (up to 3 lines), author, duration, source, and kind.
+1. Paste a link or share text and choose **Inspect** (or press Enter). **Change** below the link opens the native folder picker, with manual input as a fallback.
+2. Click the cover to preview it. Escape closes the preview and restores focus.
 3. Choose assets (default `Video` mode):
-   - **Download mode** (top of the selector): `Video` / `Audio only (MP3)` / `Skip video`. Audio-only is offered only for Bilibili / yt-dlp; Skip video appears only when the source actually has covers / images / avatar; pure-audio sources show a note; image posts have no mode selector (the step title becomes "Choose images").
+   - **Download mode**: `Video`, `Audio only (MP3)` when audio is available on Bilibili / yt-dlp, or `Images only` for sources with artwork. Image posts go straight to image selection.
    - **Video quality**: primary cards are grouped by resolution / platform quality tier (different fps or codec variants of the same tier share one card) with recommended / VIP badges and the default variant's fps / codec. The first card is selected by default; more than 6 groups fold behind "More qualities". **Advanced options** under the cards let you override **frame rate** and **codec** (default: Auto (recommended)); every option comes from real platform variants (Bilibili AVC/HEVC/AV1 + `frameRate`, all yt-dlp fps/codec combinations, Xiaohongshu multi-codec, Douyin tiers + ffprobe fps). Platforms without metadata show "unavailable" instead of invented choices.
-   - **Audio track** (Bilibili): choose a track; optionally save a separate audio track / convert to MP3 (MP3 requires the extra audio track). MP3 without ffmpeg may fall back to M4A.
+   - **Size**: `≈` estimates the selected stream from its size or bitrate and duration. It excludes additional audio and artwork. Unknown sizes are omitted.
+   - **Audio track** (Bilibili): choose a track to merge and optionally save a copy. Without FFmpeg, Bilibili video and audio are saved separately. MP3 conversion and yt-dlp formats that require merging are blocked until FFmpeg is available.
    - **Image-post images**: thumbnail multi-select, select all / clear, first 12 shown with "Show all".
    - **Extras**: covers (multi-select) and author avatar.
 4. A sticky action bar shows the current selection summary and **Start download**. Success/failure feedback is announced via `aria-live` / `role=status` / `role=alert`.
-5. **Download queue**: determinate or indeterminate progress bars, "Muxing…" state, Cancel (canceled jobs use neutral styling), per-item details folded beyond 3 items, Retry for the most recent failed job, and partial-failure status.
-6. **Downloads**: grouped by Today / Yesterday / Earlier with type icon, size and relative time; Open selects the file in Explorer / Finder; shows 60 items at a time with "Show more". At the bottom, the current save folder is shown; **Change** opens the native OS folder picker (Explorer-style dialog on Windows with folder creation and drive navigation). Picking a folder saves it immediately, rescans Downloads and syncs the Settings page; canceling changes nothing. If the picker is unavailable, the card falls back to manual path input.
+5. **Download queue**: progress when known, muxing and cancellation feedback, per-item details, per-job retry and partial-failure status.
+6. **Downloads**: grouped by Today / Yesterday / Earlier. Filter the loaded list (up to 200 files) by name or extension, clear with Escape, and use the folder icon to locate a file. The first 60 results are shown initially.
 
 ### Settings (in-panel sub-view)
 
@@ -65,13 +65,17 @@ Requirements:
 | action | Description |
 |---|---|
 | `probe` | Parse metadata and asset lists without downloading |
-| `understand` | Videos: timestamped contact sheet (3×3). Image posts: numbered sheet of original images |
+| `understand` | Adaptive contact sheets (up to nine cells per page by default) with an absolute timeline or image numbers |
 | `zoom` | Enlarge one cell of a sheet |
-| `download` | Start an asynchronous download job; returns `jobId` (poll via panel / `list`) |
+| `download` | Start a transfer and return `jobId`. This does not mean the file is ready. |
+| `status` | Look up a `jobId` from this session; check `status`, `partial` and the reported files |
+| `cancel` | Request cancellation by `jobId`. Wait for `canceled`; finished files are retained. |
 | `list` | Items understood in this session |
 | `cleanup` | Clean this session's temporary files and expired records |
 
-Typical flow: `probe` → `understand` → `read_image` → ask the user → `download`.
+For inspection use `probe` → `understand` → `read_image` → optional `zoom`. Example: `{"action":"understand","url":"https://example.org/video","startSec":30,"endSec":60,"maxFrames":9}`. Times are seconds. `intervalSec` sets a desired step, with even redistribution if the budget is exceeded. Each run owns its folder. Passing `videoId` to `cleanup` preserves that run; an invalid ID aborts cleanup.
+
+For an explicit save request, use `download` then `{"action":"status","jobId":"returned ID"}`. A successful query can report `running`, `done` (check `partial`), `error` or `canceled`. Finished jobs are kept in memory for up to 24 hours, at most 50 entries. After restart, use Downloads, not `list`.
 
 `download` parameters:
 
@@ -103,9 +107,10 @@ Runtime state: `cookies.txt`, `ttwid.json`, `browser-profile/`, `state-<session>
 
 Under `/api/video-lens/`: `state`, `probe`, `download`, `cancel`, `jobs`, `history`, `settings`, `image`, `open`, `folder-picker` (POST only; returns the picked folder or `{ canceled: true }`), plus login routes `login`, `logout`, `login/status`, `login/browser`, `login/cookies`, `qr/start`, `qr/poll`.
 
-- `/open` only opens existing files inside the save folder / work directory; on Windows paths containing `"`, CR/LF or control characters are rejected before calling Explorer.
+- **API change**: `POST /open` with `{"path":"absolute path"}` replaces GET. Resolved paths must remain in the download or work folder. Update the panel and backend together. JSON request bodies must be objects of at most 1 MiB.
+- `POST /probe` returns display metadata and `info.ref`. Submit `{url,info:{ref},pick}` to `POST /download`. The server validates selections against its own results and re-probes expired references (10 minutes, up to 50 entries).
 - `/folder-picker` starts a native folder dialog on the host. No user input is interpolated into the script; the starting folder comes from server config via an environment variable. Only one picker can be open at a time, and it times out after 5 minutes. It only returns a path — persisting is still validated by `POST /settings`.
-- `/image?p=` only serves files inside the work directory; `/image?url=` only serves remote images registered during parsing (with content sniffing).
+- `/image?p=` only serves images inside the work directory; `/image?url=` requires a temporary image reference, not a URL. Remote artwork is limited to 32 MiB and checked by signature.
 
 ## Known limitations
 
@@ -117,31 +122,22 @@ Under `/api/video-lens/`: `state`, `probe`, `download`, `cancel`, `jobs`, `histo
 - Cookie reading from Chrome 127+ may fail due to App-Bound Encryption; use cookies.txt.
 - HLS (`m3u8`) direct streams are not supported for download.
 - Native folder picker requires a desktop OS with `powershell.exe` (Windows), `osascript` (macOS), or `zenity`/`kdialog` (Linux). Otherwise the panel falls back to manual input.
-- Pure-audio sources are handled by `mode: "audio"`; `Skip video` requires at least one extra asset selected.
-- Retry in the panel applies to the latest failed submission only.
+- Pure-audio sources are handled by `mode: "audio"`; `Images only` requires at least one extra asset selected.
+- Retry applies to failed requests retained by this panel (up to 50). Reloading clears them. Partial successes are not retried wholesale.
 
 ## Testing
 
 ```bash
-node test/client-harness.mjs   # bundle loads, slots register
-node test/client-source.mjs    # 58 offline source guards (tokens, i18n, a11y, regressions, advanced quality selection)
-node test/regression.mjs       # 105 offline regression checks
-node test/douyin-quality.mjs   # 13 Douyin quality helper checks
-node test/quality.mjs          # 39 quality model / yt-dlp / XHS / ffprobe checks
-node test/engine-selection.mjs # 13 native selection/filename integration checks (local HTTP)
-node test/privacy.mjs          # 4 privacy-audit self-tests
-node test/harness.mjs
-node test/api-harness.mjs
-node scripts/selfcheck.mjs     # marketplace/package structure self-check
+npm test                            # isolated offline scripts, including test/*.test.mjs
+node scripts/selfcheck.mjs --tests  # privacy, structure and regression tests in source checkout
+node scripts/selfcheck.mjs          # privacy and structure only, also works in unpacked package
 ```
 
-All tests are offline and use temporary directories; they do not touch real downloads.
-
-`node scripts/selfcheck.mjs --tests` also runs 42 structure checks, including privacy gates: shipped text may not contain local paths / personal email / credentials; the plugin directory may not contain runtime cookies, config, or browser profiles; and `vendor` may not contain Python bytecode caches.
+The runner uses temporary directories and no live accounts. Install FFmpeg and ffprobe for real media checks, and set `VLENS_TEST_YTDLP=1` to exercise yt-dlp with a loopback server. Frontend tests use stubs, not a logged-in browser. Tests are not shipped. For a private preflight, add `--markers <local-file>` to selfcheck; never commit the marker list.
 
 ## AI-generated content notice
 
-The UI redesign, parts of this documentation and the test guards in the releases above were produced with AI assistance, then checked against real pages and reviewed. The backend engines and vendored dependencies come from the MIT-licensed upstream projects acknowledged in the Chinese README; users should verify third-party platform availability and license terms for their own environment.
+AI assisted with the UI, backend, documentation and tests. Verify third-party platform availability and license terms for your own environment.
 
 ## License
 

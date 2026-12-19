@@ -25,7 +25,7 @@ process.env.VLENS_NO_AUTOPRUNE = '1'
 const workRoot = process.env.VLENS_WORK_DIR
 const workDir = join(workRoot, `vlens-regression-img-${process.pid}`)
 const oldWorkDir = join(workRoot, `vlens-regression-old-${process.pid}`)
-const orphanDir = join(workRoot, `vlens-regression-orphan-${process.pid}`)
+const orphanDir = join(workRoot, 'vlens-00000000-0000-4000-8000-000000000001')
 
 await mkdir(stateDir, { recursive: true })
 await mkdir(downloads, { recursive: true })
@@ -102,10 +102,10 @@ try {
   await test('工具 schema 与参数契约', async () => {
     eq(toolDef.name, 'video_lens', '工具名')
     const p = toolDef.parameters.properties
-    for (const k of ['preset', 'mode', 'cover', 'audioId']) ok(k in p, `PARAMETERS 应包含 ${k}`)
+    for (const k of ['preset', 'mode', 'cover', 'audioId', 'startSec', 'endSec', 'maxFrames', 'jobId']) ok(k in p, `PARAMETERS 应包含 ${k}`)
     ok(!('keep' in p), '未接入的 keep 参数已移除')
     eq(toolDef.parameters.additionalProperties, false, 'additionalProperties=false')
-    eq(p.action.enum.join(','), 'probe,understand,zoom,download,list,cleanup', 'actions')
+    eq(p.action.enum.join(','), 'probe,understand,zoom,download,status,cancel,list,cleanup', 'actions')
   })
 
   await test('Netscape cookie：#HttpOnly_ / 域匹配 / 清理', async () => {
@@ -238,9 +238,10 @@ try {
   })
 
   await test('/open 越界/不存在路径返回 400', async () => {
-    const outside = await route('GET', '/open?p=' + encodeURIComponent(cookiesFile))
+    eq((await route('GET', '/open?p=' + encodeURIComponent(cookiesFile))).status, 405, 'GET 不触发文件管理器')
+    const outside = await route('POST', '/open', { path: cookiesFile })
     eq(outside.status, 400, '允许范围外 400')
-    const missing = await route('GET', '/open?p=' + encodeURIComponent(join(downloads, 'nope.mp4')))
+    const missing = await route('POST', '/open', { path: join(downloads, 'nope.mp4') })
     eq(missing.status, 400, '不存在文件 400')
     ok(String(missing.data.message || '').includes('不存在'), '提示路径不存在')
   })
@@ -323,7 +324,7 @@ try {
     const old = '2000-01-01T00:00:00.000Z'
     await utimes(oldWorkDir, new Date(old), new Date(old))
     await writeFile(join(stateDir, 'state-sess-old.json'), JSON.stringify({
-      videos: { 'old-1': { id: 'old-1', title: '过期', workDir: oldWorkDir, createdAt: old, lastAccess: old } },
+      videos: { [`vlens-regression-old-${process.pid}`]: { id: `vlens-regression-old-${process.pid}`, title: '过期', workDir: oldWorkDir, createdAt: old, lastAccess: old } },
     }), 'utf8')
     await mkdir(orphanDir, { recursive: true })
     await writeFile(join(orphanDir, 'x.txt'), 'x')
@@ -342,7 +343,7 @@ try {
     await writeFile(join(oldWorkDir, 'f.jpg'), 'x')
     await utimes(oldWorkDir, new Date(old), new Date(old))
     await writeFile(join(stateDir, 'state-sess-old2.json'), JSON.stringify({
-      videos: { 'old-2': { id: 'old-2', title: '过期2', workDir: oldWorkDir, createdAt: old, lastAccess: old } },
+      videos: { [`vlens-regression-old-${process.pid}`]: { id: `vlens-regression-old-${process.pid}`, title: '过期2', workDir: oldWorkDir, createdAt: old, lastAccess: old } },
     }), 'utf8')
     await tool('cleanup', {}, 'sess-prune2')
     ok(existsSync(join(stateDir, 'state-sess-old2.json')), 'TTL=0 时 cleanup 不删过期 state')

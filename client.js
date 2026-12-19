@@ -2,8 +2,8 @@
  * dsh-media-video-downloader-pro —— 浏览器半侧（手写 __ModuleLoader__ bundle，无构建步骤）
  *
  * 面板只做下载（理解由会话里的 video_lens 工具负责）。
- * UI：「Quiet Workbench」——宽屏左工作区（解析→选择→下载）/ 右活动区（队列+已下载），
- * 窄屏单栏；设置是面板内子视图。颜色全部走宿主 --dsw-alias-* token，明暗主题自动成立。
+ * UI：「砂岩庭院」——待机时聚焦链接，选片时收起画幅；以面板实际宽度排版。
+ * 同一份选流结果驱动预览、摘要和提交。控件服从宿主主题；插画随包离线提供。
  *
  * 两条硬规矩：工厂自带 module.exports；任何异常都吞掉，不能拖垮启动。
  */
@@ -35,7 +35,16 @@ window.__ModuleLoader__.load({
 
     var T = {
       title: '视频下载',
-      subtitle: '粘链接 → 选画质与素材 → 存本地（所有会话共享）',
+      subtitle: '哔哩哔哩、抖音、小红书、YouTube 等',
+      preview: '预览封面', closePreview: '关闭预览',
+      findFile: '按文件名或格式筛选', clearFilter: '清空筛选', noResults: '没有匹配的文件',
+      activity: '下载记录', jumpQueue: '查看队列',
+      streamSize: '视频流约 {size}，不含额外音轨或附件',
+      noAudio: '该画质没有声音', splitTracks: '未找到 FFmpeg，将分别保存视频和音轨。',
+      needMux: '这个画质需要 FFmpeg 合并音轨。请选择其他画质，或在设置中检查引擎。',
+      needMp3: '转 MP3 需要 FFmpeg。请先在设置中检查引擎。',
+      tracks: '音画合并', folderShared: '保存目录由所有会话共享',
+      received: '已接收 {size}',
       settings: '设置',
       clearUrl: '清空链接',
       backToDownload: '返回下载',
@@ -54,9 +63,9 @@ window.__ModuleLoader__.load({
       stepPickExtras: '选择附加素材',
       stepPickImages: '选择图文图片',
       urlLabel: '视频 / 图文链接',
-      urlPlaceholder: '粘贴链接，或整段分享文案…',
-      urlHint: '支持 B站、抖音、小红书、YouTube 等；可直接粘贴整段分享文案，会自动提取其中的链接。',
-      parse: '解析',
+      urlPlaceholder: '粘贴链接或分享文案',
+      urlHint: '按回车解析。支持粘贴整段分享文案，不会自动下载。',
+      parse: '解析链接',
       parsing: '解析中…',
       needUrl: '先粘一条链接',
       noUrlInText: '没有找到链接：请粘贴包含 http(s) 链接的分享文案，或只粘贴链接本身。',
@@ -64,9 +73,6 @@ window.__ModuleLoader__.load({
       parsingTitle: '正在识别标题与素材…',
       parsingHint: '可能需要几秒；不同站点速度不同。',
       showDetails: '查看详细错误',
-      emptyTitle: '粘贴链接开始',
-      emptyDesc: '支持 B站、抖音、小红书、YouTube 等视频与图文链接。',
-      emptyScope: '这里只负责下载；想让 AI 看懂内容，把链接发到会话里说「理解这个视频」就行。',
       sourceBilibili: '哔哩哔哩',
       sourceDouyin: '抖音',
       sourceXhs: '小红书',
@@ -93,13 +99,11 @@ window.__ModuleLoader__.load({
       nothingSelected: '还未选择任何素材',
       selectAtLeast: '至少选择一项要下载的内容',
       modeAudio: '仅音频（MP3）',
-      modeNone: '不下载视频',
+      modeNone: '仅图片',
       modeNoneHint: '已跳过视频；可在下方勾选封面、图文图片或头像。',
-      modeAudioHint: '只保存音轨并转为 MP3；缺少 ffmpeg 时可能保存为 M4A。',
-      modeAudioFfmpegWarn: '当前 ffmpeg 不可用，MP3 可能保存为 M4A。',
+      modeAudioHint: '只转换音轨，不保存视频。',
       pureAudioHint: '这是纯音频来源，将下载为 MP3。',
       quality: '视频画质',
-      qualityHint: '默认选推荐档位',
       qualityCount: '{n} 档',
       recommended: '推荐',
       vip: '会员',
@@ -117,7 +121,6 @@ window.__ModuleLoader__.load({
       audioTrackHintAudio: '转为 MP3',
       extraAudio: '另存一份音轨',
       toMp3: '转 MP3',
-      toMp3Hint: '需先勾选「另存一份音轨」才能转 MP3。',
       images: '图文图片',
       imagesSelected: '已选 {n} / {total}',
       selectAll: '全选',
@@ -135,8 +138,8 @@ window.__ModuleLoader__.load({
       submitted: '已加入下载队列',
       submitFailed: '提交失败',
       downloadQueue: '下载队列',
-      queueEmptyTitle: '还没有下载任务',
-      queueEmptyDesc: '解析链接并选好素材后，这里会显示下载进度。',
+      queueEmptyTitle: '队列为空',
+      queueEmptyDesc: '解析后可以先选画质和素材，再开始下载。',
       queueLoadFailed: '下载队列加载失败',
       queueRunningCount: '{n} 进行中',
       jobRunning: '下载中',
@@ -148,6 +151,8 @@ window.__ModuleLoader__.load({
       canceling: '正在取消…',
       cancelFailed: '取消失败：任务可能已结束',
       retryJob: '重试',
+      retrying: '正在重试…',
+      retried: '已重试，新任务已加入队列',
       retryFailed: '重新提交失败',
       itemsProgress: '{done} / {total} 项',
       itemsFailed: '{n} 项失败',
@@ -169,7 +174,7 @@ window.__ModuleLoader__.load({
       justNow: '刚刚',
       minutesAgo: '{n} 分钟前',
       hoursAgo: '{n} 小时前',
-      open: '打开',
+      open: '定位文件',
       opening: '打开中…',
       openFailed: '打开失败',
       settingsTitle: '设置',
@@ -234,7 +239,16 @@ window.__ModuleLoader__.load({
 
     var T_EN = {
       title: 'Video Download',
-      subtitle: 'Paste a link · Pick quality & extras · Save locally (shared across sessions)',
+      subtitle: 'Bilibili, Douyin, Xiaohongshu, YouTube and more',
+      preview: 'Preview cover', closePreview: 'Close preview',
+      findFile: 'Filter by name or format', clearFilter: 'Clear filter', noResults: 'No matching files',
+      activity: 'Transfers', jumpQueue: 'View queue',
+      streamSize: 'Video stream: about {size}, excluding extra audio or artwork',
+      noAudio: 'This quality has no sound', splitTracks: 'FFmpeg not found. Video and audio will be saved separately.',
+      needMux: 'This quality needs FFmpeg to merge audio. Choose another quality or check the engine in Settings.',
+      needMp3: 'MP3 conversion needs FFmpeg. Check the engine in Settings.',
+      tracks: 'Muxed audio', folderShared: 'Shared across all sessions',
+      received: 'Received {size}',
       settings: 'Settings',
       clearUrl: 'Clear link',
       backToDownload: 'Back to download',
@@ -253,9 +267,9 @@ window.__ModuleLoader__.load({
       stepPickExtras: 'Choose extras',
       stepPickImages: 'Choose images',
       urlLabel: 'Video / image-post link',
-      urlPlaceholder: 'Paste a link or a share message…',
-      urlHint: 'Supports Bilibili, Douyin, Xiaohongshu, YouTube and more. You can paste a whole share message — the link is extracted automatically.',
-      parse: 'Parse',
+      urlPlaceholder: 'Paste a link or share text',
+      urlHint: 'Press Enter to inspect the link. Nothing downloads automatically.',
+      parse: 'Inspect',
       parsing: 'Parsing…',
       needUrl: 'Paste a link first',
       noUrlInText: 'No link found. Paste a share message containing an http(s) link, or paste the link itself.',
@@ -263,9 +277,6 @@ window.__ModuleLoader__.load({
       parsingTitle: 'Reading title and assets…',
       parsingHint: 'This can take a few seconds; some sites are slower.',
       showDetails: 'Show error details',
-      emptyTitle: 'Start with a link',
-      emptyDesc: 'Paste a Bilibili, Douyin, Xiaohongshu, YouTube or other video / image-post link.',
-      emptyScope: 'This panel only downloads. To have the AI understand the content, send the link in chat and ask it to explain the video.',
       sourceBilibili: 'Bilibili',
       sourceDouyin: 'Douyin',
       sourceXhs: 'Xiaohongshu',
@@ -292,13 +303,11 @@ window.__ModuleLoader__.load({
       nothingSelected: 'Nothing selected yet',
       selectAtLeast: 'Select at least one item to download',
       modeAudio: 'Audio only (MP3)',
-      modeNone: 'Skip video',
+      modeNone: 'Images only',
       modeNoneHint: 'Video skipped. Pick a cover, images or avatar below.',
-      modeAudioHint: 'Only the audio track will be saved as MP3; without ffmpeg it may be M4A.',
-      modeAudioFfmpegWarn: 'ffmpeg is unavailable; MP3 may be saved as M4A.',
+      modeAudioHint: 'Convert the audio without saving video.',
       pureAudioHint: 'This is an audio-only source; it will be saved as MP3.',
       quality: 'Video quality',
-      qualityHint: 'Recommended option selected by default',
       qualityCount: '{n} options',
       recommended: 'Recommended',
       vip: 'VIP',
@@ -316,7 +325,6 @@ window.__ModuleLoader__.load({
       audioTrackHintAudio: 'Convert to MP3',
       extraAudio: 'Also save a separate audio track',
       toMp3: 'Convert to MP3',
-      toMp3Hint: 'Select "Also save a separate audio track" before converting to MP3.',
       images: 'Image post',
       imagesSelected: '{n} of {total} selected',
       selectAll: 'Select all',
@@ -334,8 +342,8 @@ window.__ModuleLoader__.load({
       submitted: 'Added to download queue',
       submitFailed: 'Could not start download',
       downloadQueue: 'Download queue',
-      queueEmptyTitle: 'No downloads yet',
-      queueEmptyDesc: 'Parsed links with chosen assets will show progress here.',
+      queueEmptyTitle: 'Your queue is empty',
+      queueEmptyDesc: 'Check quality and extras before starting a download.',
       queueLoadFailed: 'Could not load the download queue',
       queueRunningCount: '{n} running',
       jobRunning: 'Downloading',
@@ -347,6 +355,8 @@ window.__ModuleLoader__.load({
       canceling: 'Canceling…',
       cancelFailed: 'Could not cancel: the task may have finished',
       retryJob: 'Retry',
+      retrying: 'Retrying…',
+      retried: 'Retried. The new download is in the queue.',
       retryFailed: 'Could not submit again',
       itemsProgress: '{done} / {total} items',
       itemsFailed: '{n} failed',
@@ -368,7 +378,7 @@ window.__ModuleLoader__.load({
       justNow: 'Just now',
       minutesAgo: '{n} min ago',
       hoursAgo: '{n} h ago',
-      open: 'Open',
+      open: 'Show in folder',
       opening: 'Opening…',
       openFailed: 'Could not open',
       settingsTitle: 'Settings',
@@ -472,6 +482,11 @@ window.__ModuleLoader__.load({
     // =====================================================================
 
     var ICON_PATHS = {
+      iris: ['M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0','M14.3 8H2.83M16.6 12l-5.73-9.94M14.3 16l5.73-9.94M9.7 16h11.47M7.4 12l5.73 9.94M9.7 8 3.97 17.94'],
+      expand: ['M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6'],
+      queue: ['M3 5h18M3 12h9M3 19h6M18 10v10m-4-4 4 4 4-4'],
+      search: ['M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0','m16 16 5 5'],
+      arrow: ['M4 12h16m-7-7 7 7-7 7'],
       link: ['M10 13a5 5 0 0 0 7.07 0l2-2a5 5 0 0 0-7.07-7.07l-1 1', 'M14 11a5 5 0 0 0-7.07 0l-2 2a5 5 0 0 0 7.07 7.07l1-1'],
       download: ['M12 3v12', 'M7 10l5 5 5-5', 'M5 21h14'],
       video: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M10 9l5 3-5 3z'],
@@ -619,7 +634,7 @@ window.__ModuleLoader__.load({
     /** 把候选流按 group 分成画质主卡；保持后端返回的顺序（首组=推荐）。 */
     function qualityGroups(videos) {
       var groups = []
-      var byKey = {}
+      var byKey = Object.create(null)
       var list = videos || []
       for (var i = 0; i < list.length; i++) {
         var v = list[i] || {}
@@ -635,6 +650,13 @@ window.__ModuleLoader__.load({
         g.variants.push(v)
       }
       return groups
+    }
+
+    function visibleQualities(groups, selected, expanded) {
+      if (expanded || groups.length <= 6) return groups
+      var shown = groups.slice(0, 5)
+      if (selected && shown.indexOf(selected) < 0) shown[4] = selected
+      return shown
     }
 
     function fpsValues(variants) {
@@ -686,7 +708,7 @@ window.__ModuleLoader__.load({
       var images = assets.images || []
       var source = (info && info.source) || ''
       var hasVideo = videos.length > 0
-      var supportsAudio = source === 'bilibili' || source === 'ytdlp'
+      var supportsAudio = info && typeof info.canExtractAudio === 'boolean' ? info.canExtractAudio : source === 'bilibili' || source === 'ytdlp'
       var pureAudio = !hasVideo && Boolean(info && info.hasAudio)
       var hasAttachments = covers.length > 0 || images.length > 0 || Boolean(assets.avatar)
       var modes = []
@@ -768,28 +790,49 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // Never promise a different format when the selected pipeline needs FFmpeg.
+    function selectionNotice(sel, source, status) {
+      var v = sel.selectedVariant
+      if (status && status.ffmpeg && status.ffmpeg.ready === false) {
+        if (sel.pick.audioMp3) return { blocked: true, key: 'needMp3' }
+        if (v && v.merge) return source === 'bilibili' ? { key: 'splitTracks' } : { blocked: true, key: 'needMux' }
+      }
+      if (v && v.silent) return { key: 'noAudio' }
+      return null
+    }
+
+    function filterHistory(items, query) {
+      var text = String(query || '').trim().toLowerCase()
+      return text ? items.filter(function (item) {
+        return String(item.name || item.rel || '').toLowerCase().includes(text)
+      }) : items
+    }
+
     function jobStats(job) {
       var items = job.items || []
       var done = 0, error = 0, working = 0
-      var received = 0, total = 0, hasTotal = false
+      var received = 0, total = 0, unmeasured = false, bytes = 0
       for (var i = 0; i < items.length; i++) {
         var it = items[i]
         if (it.status === 'done') done += 1
         else if (it.status === 'error') error += 1
         else working += 1
         var parts = it.parts || []
+        var active = it.status !== 'done' && it.status !== 'error'
+        if (active && (!parts.length || it.status === 'muxing')) unmeasured = true
         for (var j = 0; j < parts.length; j++) {
-          received += Number(parts[j].received) || 0
           var tt = Number(parts[j].total) || 0
+          bytes += Math.max(0, Number(parts[j].received) || 0)
+          if (tt <= 0) { if (active) unmeasured = true; continue }
+          received += Math.min(tt, Math.max(0, Number(parts[j].received) || 0))
           total += tt
-          if (tt > 0) hasTotal = true
         }
       }
       var pct = null
       if (job.status === 'done') pct = 100
-      else if (hasTotal && total > 0) pct = Math.min(100, Math.max(0, Math.round(received / total * 100)))
+      else if (working && !unmeasured && total > 0) pct = Math.min(99, Math.round(received / total * 100))
       var indeterminate = job.status === 'running' && pct === null
-      return { items: items, done: done, error: error, working: working, total: items.length, pct: pct, indeterminate: indeterminate }
+      return { items: items, done: done, error: error, working: working, total: items.length, pct: pct, indeterminate: indeterminate, bytes: bytes }
     }
 
     // =====================================================================
@@ -797,22 +840,33 @@ window.__ModuleLoader__.load({
     // =====================================================================
 
     var CSS = `
-.vlens-root { display:flex; flex-direction:column; height:100%; min-height:0; color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-base); font-family:inherit; font-size:13px; line-height:1.5; position:relative;
-  --vlens-accent:var(--dsw-alias-state-business-primary);
-  --vlens-on-accent:var(--dsw-alias-label-primary-foreground);
-  --vlens-primary-fill:color-mix(in srgb, var(--dsw-alias-button-info-fill) 84%, var(--dsw-alias-label-primary));
-  --vlens-primary-hover:color-mix(in srgb, var(--dsw-alias-button-info-fill) 76%, var(--dsw-alias-label-primary));
-  --vlens-link:color-mix(in srgb, var(--vlens-accent) 80%, var(--dsw-alias-label-primary));
+.vlens-root { display:flex; flex-direction:column; height:100%; width:100%; min-width:0; min-height:0; container:vlens / inline-size; color:var(--vlens-ink); background:var(--vlens-paper); font-family:inherit; font-size:14px; line-height:1.55; position:relative; font-variant-numeric:tabular-nums;
+  /* Paper, text and controls track the host's theme. The title is typeset over a permanently shaded print. */
+  --vlens-umber:color-mix(in srgb,saddlebrown 52%,black);
+  --vlens-clay:color-mix(in srgb,sienna 65%,tan);
+  --vlens-ink:color-mix(in srgb,var(--dsw-alias-label-primary) 81%,saddlebrown);
+  --vlens-soft:color-mix(in srgb,var(--dsw-alias-label-secondary) 75%,sienna);
+  --vlens-paper:color-mix(in srgb,var(--dsw-alias-bg-base) 90%,tan);
+  --vlens-film:url('/api/video-lens/courtyard.webp');
+  --vlens-chalk:linen;
+  --vlens-serif:Georgia,'Times New Roman','Songti SC','STSong','Noto Serif CJK SC',SimSun,serif;
+  --vlens-focus:var(--dsw-alias-button-info-fill,var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)));
+  --vlens-accent:color-mix(in srgb,var(--vlens-clay) 68%,var(--vlens-ink));
+  --vlens-on-accent:var(--vlens-paper);
+  --vlens-primary-fill:color-mix(in srgb, var(--vlens-clay) 34%, var(--vlens-ink));
+  --vlens-primary-hover:color-mix(in srgb, var(--vlens-clay) 19%, var(--vlens-ink));
+  --vlens-hover:color-mix(in srgb,var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)) 86%,tan);
+  --vlens-link:color-mix(in srgb, var(--vlens-clay) 52%, var(--vlens-ink));
   --vlens-error:color-mix(in srgb, var(--dsw-alias-state-error-primary) 86%, var(--dsw-alias-label-primary));
   --vlens-warn-text:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 60%, var(--dsw-alias-label-primary));
   --vlens-success-text:color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-label-primary));
-  --vlens-surface:var(--dsw-alias-card-fill);
-  --vlens-border:color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
-  --vlens-border-strong:color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); }
+  --vlens-surface:color-mix(in srgb,var(--dsw-alias-card-fill, var(--dsw-alias-bg-layer-1)) 94%,tan);
+  --vlens-border:color-mix(in srgb, var(--vlens-primary-fill) 15%, transparent);
+  --vlens-border-strong:color-mix(in srgb, var(--vlens-primary-fill) 32%, transparent); }
 .vlens-root *, .vlens-root *::before, .vlens-root *::after { box-sizing:border-box; }
 .vlens-root button, .vlens-root input, .vlens-root select, .vlens-root textarea { font:inherit; }
 .vlens-root button { cursor:pointer; }
-.vlens-root :focus-visible { outline:2px solid var(--vlens-accent); outline-offset:2px; }
+.vlens-root :focus-visible { outline:2px solid var(--vlens-focus); outline-offset:2px; }
 .vlens-ico { display:inline-block; flex:none; vertical-align:-2px; }
 .vlens-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .vlens-inline-loading { display:inline-flex; align-items:center; gap:6px; }
@@ -821,35 +875,53 @@ window.__ModuleLoader__.load({
 .vlens-skel { background:var(--dsw-alias-bg-layer-2); border-radius:6px; animation:vlens-pulse 1.4s ease-in-out infinite; }
 @keyframes vlens-pulse { 0%,100% { opacity:.55; } 50% { opacity:1; } }
 
-.vlens-head { display:flex; align-items:flex-start; gap:12px; padding:17px 24px 14px; border-bottom:1px solid var(--dsw-alias-border-l1); flex:0 0 auto; background:var(--dsw-alias-bg-base); }
-.vlens-head-main { flex:1; min-width:0; }
-.vlens-title-row { display:flex; align-items:center; gap:9px; min-width:0; }
-.vlens-title-icon { width:30px; height:30px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--vlens-accent) 12%, transparent); color:var(--vlens-accent); flex:none; }
-.vlens-title { margin:0; font-size:18px; font-weight:600; line-height:1.3; letter-spacing:-0.015em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.vlens-sub { margin:3px 0 0 39px; font-size:12.5px; color:var(--dsw-alias-label-secondary); line-height:1.4; }
-.vlens-head-actions { display:flex; align-items:center; gap:8px; flex:none; }
-.vlens-body { flex:1; min-height:0; overflow-y:auto; padding:20px 24px 0; }
-.vlens-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr); gap:20px; align-items:start; max-width:1240px; margin:0 auto; padding-bottom:28px; }
-.vlens-col { min-width:0; display:flex; flex-direction:column; gap:16px; }
-.vlens-side { position:sticky; top:0; align-self:start; max-height:calc(100vh - 120px); overflow-y:auto; padding-bottom:4px; scrollbar-gutter:stable; }
+.vlens-body { flex:1; min-height:0; overflow:auto; padding:clamp(14px,2.6cqw,36px); padding-bottom:max(28px,env(safe-area-inset-bottom)); scroll-padding:18px 0 116px; }
+.vlens-studio { max-width:1160px; margin:auto; }
+.vlens-grid { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); align-items:start; }
+.vlens-grid.is-ready { grid-template-columns:minmax(0,1.62fr) minmax(330px,1fr); }
+.vlens-main-col { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.vlens-grid.is-ready .vlens-side { position:sticky; top:0; max-height:calc(100vh - 96px); overflow:auto; }
+.vlens-hero { position:relative; isolation:isolate; --inset:clamp(26px,4.1cqw,54px); display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:minmax(0,1fr) auto auto auto; grid-template-areas:'sky toggle' 'mark mark' 'title title' 'command command'; min-height:clamp(365px,34cqw,430px); color:var(--vlens-chalk); }
+.vlens-hero::before { content:''; z-index:-1; position:absolute; grid-area:1/1/4/-1; inset:0; border-radius:18px; background:linear-gradient(0deg,color-mix(in srgb,var(--vlens-umber) 36%,transparent),transparent 68%),var(--vlens-umber) var(--vlens-film) 80% 79%/cover no-repeat; }
+@container vlens (min-width:770px) {
+  .vlens-hero:not(.is-compact)::before { --vlens-film:url('/api/video-lens/courtyard-wide.webp'); background-position:center,94% 80%; }
+}
+.vlens-wordmark { grid-area:mark; display:inline-flex; align-items:center; gap:11px; text-transform:uppercase; font:600 13px/1.3 var(--vlens-serif); letter-spacing:.25em; white-space:nowrap; }
+.vlens-hero:not(.is-compact) .vlens-wordmark { margin-left:calc(var(--inset) + 2px); opacity:.85; font-size:clamp(12px,1.26cqw,16px); }
+.vlens-hero:not(.is-compact) .vlens-wordmark .vlens-ico { display:none; }
+.vlens-intro { grid-area:title; margin:10px var(--inset) clamp(27px,3.4cqw,44px); }
+.vlens-hero .vlens-title { color:inherit; font:600 clamp(38px,4.5cqw,58px)/1.18 var(--vlens-serif); letter-spacing:.065em; margin:0; text-wrap:balance; }
+.vlens-sub { margin:0 0 0 auto; color:var(--vlens-soft); font-size:12px; white-space:nowrap; }
+.vlens-hero .vlens-view-toggle { grid-area:toggle; align-self:start; margin:clamp(16px,2cqw,26px); color:var(--vlens-umber); border:1px solid color-mix(in srgb,var(--vlens-chalk) 45%,transparent); background:color-mix(in srgb,var(--vlens-chalk) 80%,transparent); border-radius:999px; min-height:38px; font-size:13px; padding:0 15px; backdrop-filter:blur(10px); }
+.vlens-hero .vlens-view-toggle:hover:not(:disabled) { border-color:var(--vlens-chalk); background:var(--vlens-chalk); }
+.vlens-hero .vlens-view-toggle:focus-visible { outline-color:var(--vlens-chalk); }
+.vlens-hero .vlens-inline { grid-area:command; margin-top:20px; background:var(--vlens-surface); color:var(--vlens-ink); padding:7px 7px 7px 12px; border:1px solid var(--vlens-border-strong); border-radius:14px; box-shadow:0 4px 12px color-mix(in srgb,var(--vlens-umber) 4%,transparent); min-width:0; }
+.vlens-hero .vlens-inline:focus-within { outline:2px solid var(--vlens-link); outline-offset:2px; }
+.vlens-hero .vlens-url-input, .vlens-hero .vlens-url-input:focus { background:transparent; color:var(--vlens-ink); border:0; box-shadow:none; height:46px; font-size:15px; padding-inline:42px 36px; outline:none; }
+.vlens-hero .vlens-url-input::placeholder, .vlens-hero .vlens-input-icon { color:var(--vlens-soft); }
+.vlens-hero .vlens-parse-btn { padding:0 24px; border-radius:9px; font-weight:600; font-size:14px; }
+.vlens-hero .vlens-parse-btn:disabled { opacity:.8; }
+.vlens-parse-text, .vlens-settings-head { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+.vlens-hero.is-compact { min-height:auto; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:auto; grid-template-areas:'mark command toggle'; padding:18px 24px; gap:22px; align-items:center; }
+.vlens-hero.is-compact::before { grid-area:auto; background:linear-gradient(90deg,color-mix(in srgb,var(--vlens-umber) 69%,transparent),transparent 72%),var(--vlens-umber) var(--vlens-film) 70% 72%/cover; border-radius:14px; }
+.vlens-hero.is-compact .vlens-inline { margin:0; padding:4px; border-radius:11px; }
+.vlens-hero.is-compact .vlens-view-toggle { margin:0; align-self:center; }
+.vlens-hero.is-compact .vlens-inline:focus-within { outline-color:var(--vlens-chalk); }
+.vlens-hero.is-compact .vlens-url-input { height:38px; }
+.vlens-hero.is-compact .vlens-intro { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 
 .vlens-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 12px; border-radius:8px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); font-size:12.5px; font-weight:500; line-height:1; white-space:nowrap; transition:background-color .14s ease, border-color .14s ease, color .14s ease, opacity .14s ease; }
-.vlens-btn:hover:not(:disabled) { background:var(--dsw-alias-interactive-bg-hover); border-color:var(--vlens-border-strong); }
+.vlens-btn:hover:not(:disabled) { background:var(--vlens-hover); border-color:var(--vlens-border-strong); }
 .vlens-btn:active:not(:disabled) { transform:translateY(.5px); }
 .vlens-btn:disabled { cursor:not-allowed; opacity:.5; }
-.vlens-btn-primary { border-color:transparent; background:var(--vlens-primary-fill); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-label-on-color)); font-weight:600; }
+.vlens-btn-primary { border-color:transparent; background:var(--vlens-primary-fill); color:var(--vlens-on-accent); font-weight:600; }
 .vlens-btn-primary:hover:not(:disabled) { background:var(--vlens-primary-hover); border-color:transparent; }
 .vlens-btn-ghost { background:transparent; }
 .vlens-btn-quiet { background:transparent; border-color:transparent; padding:0 8px; min-height:30px; font-size:12px; color:var(--dsw-alias-label-secondary); }
-.vlens-btn-quiet:hover:not(:disabled) { color:var(--dsw-alias-label-primary); background:var(--dsw-alias-interactive-bg-hover); border-color:transparent; }
+.vlens-btn-quiet:hover:not(:disabled) { color:var(--dsw-alias-label-primary); background:var(--vlens-hover); border-color:transparent; }
 .vlens-btn-sm { min-height:30px; padding:0 10px; font-size:11.5px; border-radius:6px; }
 
-.vlens-section-head { display:flex; align-items:center; gap:8px; margin:0 0 10px; }
-.vlens-step { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; background:color-mix(in srgb, var(--vlens-accent) 12%, transparent); color:var(--vlens-link); flex:none; }
-.vlens-section-title { font-size:13.5px; font-weight:600; margin:0; line-height:1.35; }
-.vlens-card { background:var(--vlens-surface); border:1px solid var(--vlens-border); border-radius:12px; padding:16px; min-width:0; box-shadow:0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); }
-.vlens-urlcard { padding:16px; }
-.vlens-urlcard .vlens-section-head { margin-bottom:10px; }
+.vlens-card { background:var(--vlens-surface); border:1px solid var(--vlens-border); border-radius:17px; padding:20px; min-width:0; box-shadow:0 4px 18px color-mix(in srgb, var(--vlens-ink) 2%, transparent); }
 .vlens-count { font-size:11.5px; color:var(--dsw-alias-label-secondary); font-weight:400; white-space:nowrap; }
 .vlens-field-label { display:block; font-size:12px; font-weight:600; color:var(--dsw-alias-label-secondary); margin:0 0 6px; }
 .vlens-inline { display:flex; gap:8px; align-items:stretch; }
@@ -859,7 +931,7 @@ window.__ModuleLoader__.load({
 .vlens-input-icon ~ .vlens-input { padding-left:34px; }
 .vlens-url-input { padding-right:36px; }
 .vlens-input-clear { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:26px; height:26px; border:0; background:transparent; color:var(--dsw-alias-label-secondary); border-radius:6px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
-.vlens-input-clear:hover { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary); }
+.vlens-input-clear:hover { background:var(--vlens-hover); color:var(--dsw-alias-label-primary); }
 .vlens-input::placeholder { color:var(--dsw-alias-label-secondary); opacity:1; }
 .vlens-input:hover { border-color:var(--vlens-border-strong); }
 .vlens-input:focus { border-color:var(--vlens-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--vlens-accent) 16%, transparent); }
@@ -868,11 +940,6 @@ window.__ModuleLoader__.load({
 .vlens-hint { margin:6px 0 0; font-size:11.5px; line-height:1.5; color:var(--dsw-alias-label-secondary); }
 .vlens-hint-inline { font-size:11.5px; color:var(--dsw-alias-label-secondary); }
 
-.vlens-guide { border:1px dashed var(--dsw-alias-border-l2); border-radius:12px; padding:22px 20px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; background:color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, transparent); }
-.vlens-guide-icon { width:40px; height:40px; border-radius:12px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); display:flex; align-items:center; justify-content:center; margin-bottom:2px; }
-.vlens-guide-title { font-size:14px; font-weight:600; margin:0; }
-.vlens-guide-desc { font-size:12px; color:var(--dsw-alias-label-secondary); margin:0; max-width:460px; line-height:1.6; }
-.vlens-guide-scope { margin-top:4px; font-size:11.5px; color:var(--dsw-alias-label-secondary); display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; background:var(--dsw-alias-bg-layer-1); border:1px solid var(--dsw-alias-border-l1); max-width:100%; text-align:left; }
 .vlens-skeleton-card { display:flex; gap:12px; align-items:center; margin-top:12px; }
 .vlens-skel-cover { width:112px; height:63px; flex:none; border-radius:8px; }
 .vlens-skel-lines { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
@@ -890,57 +957,66 @@ window.__ModuleLoader__.load({
 .vlens-alert-details pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:5px 0 0; font:11.5px/1.5 ui-monospace, Consolas, monospace; max-height:140px; overflow:auto; }
 .vlens-alert-actions { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
 
-.vlens-media { display:flex; gap:14px; align-items:flex-start; }
-.vlens-cover { width:112px; height:63px; border-radius:8px; object-fit:cover; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--dsw-alias-border-l1); flex:none; display:block; }
-.vlens-cover-fallback { width:112px; height:63px; border-radius:8px; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--dsw-alias-border-l1); display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); flex:none; }
+.vlens-card.vlens-sheet { padding:0; }
+.vlens-media { display:flex; gap:18px; align-items:center; padding:20px; }
+.vlens-frame { width:34%; max-width:236px; aspect-ratio:16/10; flex:none; }
+.vlens-cover-button, .vlens-cover, .vlens-cover-fallback { display:block; position:relative; border-radius:11px; width:100%; height:100%; object-fit:cover; padding:0; border:0; background:var(--dsw-alias-bg-layer-2); }
+.vlens-cover-fallback { color:var(--vlens-soft); display:grid; place-items:center; }
+.vlens-expand { position:absolute; display:grid; place-items:center; bottom:7px; right:7px; width:28px; height:28px; border-radius:8px; color:var(--vlens-chalk); background:color-mix(in srgb,black 48%,transparent); }
+.vlens-cover-button:hover .vlens-expand { background:var(--vlens-primary-fill); color:var(--vlens-on-accent); }
+.vlens-preview { position:fixed; margin:auto; inset:0; background:var(--vlens-surface); border-radius:14px; padding:0; border:none; max-width:92vw; max-height:88vh; }
+.vlens-preview::backdrop { background:color-mix(in srgb,black 70%,transparent); }
+.vlens-preview .vlens-close { position:absolute; top:12px; right:12px; width:44px; min-height:44px; border-radius:50%; z-index:1; }
+.vlens-still { display:block; width:auto; height:auto; max-width:92vw; max-height:88vh; object-fit:contain; }
+.vlens-preview .vlens-cover-fallback { min-width:200px; min-height:120px; }
 .vlens-media-body { flex:1; min-width:0; }
-.vlens-media-title { font-size:15px; font-weight:600; line-height:1.45; margin:0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-.vlens-media-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-top:6px; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.vlens-media-title { font-size:clamp(17px,1.63cqw,21px); font-weight:650; line-height:1.45; margin:8px 0 0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; text-wrap:balance; }
+.vlens-media-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:12px; color:var(--dsw-alias-label-secondary); }
 .vlens-badge { display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; font-size:11px; line-height:1.5; border:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); white-space:nowrap; }
 .vlens-badge-brand { border-color:color-mix(in srgb, var(--vlens-accent) 35%, transparent); background:color-mix(in srgb, var(--vlens-accent) 10%, transparent); color:var(--dsw-alias-label-primary); }
-.vlens-note-line { display:flex; align-items:center; gap:6px; margin:8px 0 0; font-size:12px; color:var(--dsw-alias-label-secondary); }
+.vlens-note-line { margin:7px 0 0; font-size:13px; overflow-wrap:anywhere; color:var(--dsw-alias-label-secondary); }
 
-.vlens-picker { padding:0; overflow:hidden; margin-top:14px; }
-.vlens-picker-block { padding:14px 16px; border-top:1px solid var(--dsw-alias-border-l1); }
-.vlens-picker-block:first-child { border-top:0; }
+.vlens-picker-block { padding:16px 20px; border-top:1px solid var(--dsw-alias-border-l1); }
+.vlens-picker-block:has(.vlens-seg) { padding-top:0; border-top:none; }
 .vlens-block-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
 .vlens-block-title { font-size:13px; font-weight:600; margin:0; display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .vlens-block-titlewrap { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.vlens-qgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
-.vlens-qcard { position:relative; display:flex; flex-direction:column; gap:4px; min-width:0; padding:10px 12px; border:1px solid var(--vlens-border); border-radius:10px; background:var(--dsw-alias-bg-layer-2); cursor:pointer; transition:border-color .12s ease, background-color .12s ease, box-shadow .12s ease; }
+.vlens-qgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%,132px), 1fr)); gap:9px; }
+.vlens-qcard { position:relative; display:flex; flex-direction:column; gap:5px; min-width:0; padding:12px; border:1px solid var(--vlens-border); border-radius:12px; background:transparent; cursor:pointer; overflow-wrap:anywhere; transition:border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
 .vlens-qcard:hover { border-color:var(--vlens-border-strong); }
-.vlens-qcard.is-on { border-color:var(--vlens-accent); background:color-mix(in srgb, var(--vlens-accent) 9%, var(--dsw-alias-bg-layer-2)); box-shadow:inset 0 0 0 1px var(--vlens-accent); }
+.vlens-qcard.is-on { border-color:var(--vlens-link); background:color-mix(in srgb, var(--vlens-accent) 7%, var(--vlens-surface)); box-shadow:inset 0 0 0 .5px var(--vlens-link); }
 .vlens-qcard .vlens-radio { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
 .vlens-qcard:focus-within { outline:2px solid var(--vlens-link); outline-offset:2px; }
 .vlens-qrow { display:flex; align-items:center; gap:8px; min-width:0; }
-.vlens-qname { display:inline-flex; align-items:baseline; gap:5px; flex-wrap:wrap; min-width:0; color:var(--dsw-alias-label-primary); }
-.vlens-qres { font-size:15px; font-weight:600; letter-spacing:-.01em; line-height:1.3; }
+.vlens-qname { display:inline-flex; align-items:baseline; gap:5px; flex-wrap:wrap; min-width:0; color:var(--vlens-ink); }
+.vlens-qres { font-size:17px; font-weight:650; letter-spacing:-.01em; line-height:1.3; }
+.vlens-estimate { color:var(--vlens-soft); font-size:12px; margin-top:auto; }
 .vlens-qlabel { font-size:11.5px; font-weight:500; color:var(--dsw-alias-label-secondary); line-height:1.35; }
 .vlens-qcheck { margin-left:auto; width:17px; height:17px; border-radius:50%; border:1.5px solid var(--vlens-border-strong); display:inline-flex; align-items:center; justify-content:center; flex:none; color:transparent; transition:background-color .12s ease, border-color .12s ease; }
-.vlens-qcard.is-on .vlens-qcheck { background:var(--vlens-accent); border-color:var(--vlens-accent); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); }
+.vlens-qcard.is-on .vlens-qcheck { background:var(--vlens-primary-fill); border-color:var(--vlens-primary-fill); color:var(--vlens-on-accent); }
 .vlens-qmeta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-height:16px; }
-.vlens-qcodec { font-size:11px; color:var(--dsw-alias-label-secondary); line-height:1.4; }
+.vlens-qcodec { font-size:12px; color:var(--vlens-soft); line-height:1.4; }
 .vlens-adv { margin-top:10px; padding-top:8px; border-top:1px dashed var(--vlens-border); }
 .vlens-adv > summary { cursor:pointer; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:11.5px; font-weight:500; color:var(--dsw-alias-label-secondary); user-select:none; }
 .vlens-adv > summary:hover { color:var(--dsw-alias-label-primary); }
+.vlens-adv > summary::after { content:''; width:6px; height:6px; margin:0 6px 3px auto; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.vlens-adv[open] > summary::after { transform:rotate(225deg); margin-bottom:-3px; }
 .vlens-adv-grid { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin-top:8px; }
 .vlens-adv-field { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:11px; color:var(--dsw-alias-label-secondary); }
 .vlens-adv-field select { min-width:150px; width:100%; }
 .vlens-adv-field select:disabled { opacity:.65; cursor:not-allowed; }
 .vlens-chip-tag { font-size:11px; line-height:1.45; padding:0 4px; border-radius:4px; background:color-mix(in srgb, var(--vlens-accent) 16%, transparent); color:var(--dsw-alias-label-primary); white-space:nowrap; }
-.vlens-seg { display:inline-flex; flex-wrap:wrap; gap:4px; padding:3px; border-radius:9px; background:var(--dsw-alias-bg-layer-2); border:1px solid var(--vlens-border); max-width:100%; }
-.vlens-seg-item { position:relative; display:inline-flex; align-items:center; }
+.vlens-seg { display:flex; flex-wrap:wrap; gap:4px; padding:4px; border-radius:11px; background:var(--vlens-paper); max-width:100%; }
+.vlens-seg-item { position:relative; flex:1 1 auto; display:inline-flex; align-items:center; }
 .vlens-seg-radio { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
-.vlens-seg-btn { display:inline-flex; align-items:center; gap:6px; min-height:30px; padding:0 11px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--dsw-alias-label-secondary); font-size:12px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color .14s ease, color .14s ease, border-color .14s ease; }
+.vlens-seg-btn { display:flex; width:100%; justify-content:center; align-items:center; gap:7px; min-height:37px; padding:0 11px; border-radius:8px; border:1px solid transparent; background:transparent; color:var(--dsw-alias-label-secondary); font-size:13px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color .14s ease, color .14s ease, border-color .14s ease; }
 .vlens-seg-item:hover .vlens-seg-btn { color:var(--dsw-alias-label-primary); }
-.vlens-seg-item.is-on .vlens-seg-btn { background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); border-color:var(--vlens-accent); font-weight:600; }
+.vlens-seg-item.is-on .vlens-seg-btn { background:var(--vlens-surface); color:var(--vlens-primary-fill); border-color:var(--vlens-border); font-weight:600; box-shadow:0 2px 4px color-mix(in srgb,var(--vlens-ink) 6%,transparent); }
 .vlens-seg-radio:focus-visible + .vlens-seg-btn { outline:2px solid var(--vlens-link); outline-offset:2px; }
 .vlens-check { display:inline-flex; align-items:center; gap:7px; min-height:30px; font-size:12px; color:var(--dsw-alias-label-primary); cursor:pointer; }
 .vlens-check input[type="checkbox"] { width:15px; height:15px; margin:0; accent-color:var(--vlens-accent); cursor:pointer; }
-.vlens-check.is-disabled { color:var(--dsw-alias-state-idle-primary); cursor:not-allowed; }
-.vlens-check.is-disabled input { cursor:not-allowed; }
 .vlens-audio-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
-.vlens-select { height:32px; padding:0 26px 0 9px; border-radius:7px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); font-size:12px; min-width:110px; outline:none; }
+.vlens-select { height:36px; padding:0 26px 0 9px; border-radius:8px; border:1px solid var(--vlens-border); background:var(--vlens-paper); color:var(--vlens-ink); font-size:13px; min-width:110px; max-width:100%; outline:none; }
 .vlens-select:focus { border-color:var(--vlens-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--vlens-accent) 16%, transparent); }
 
 .vlens-thumbs { display:grid; grid-template-columns:repeat(auto-fill, minmax(74px, 1fr)); gap:8px; margin-top:8px; }
@@ -951,7 +1027,7 @@ window.__ModuleLoader__.load({
 .vlens-thumb:focus-within { outline:2px solid var(--vlens-accent); outline-offset:2px; }
 .vlens-thumb img, .vlens-thumb-fallback { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); background:var(--dsw-alias-bg-layer-2); }
 .vlens-thumb-idx { position:absolute; left:4px; bottom:4px; font-size:10px; line-height:1.4; padding:0 4px; border-radius:3px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent); color:var(--dsw-alias-label-primary); }
-.vlens-thumb-check { position:absolute; top:4px; right:4px; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--vlens-accent); color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-bg-base)); }
+.vlens-thumb-check { position:absolute; top:4px; right:4px; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--vlens-accent); color:var(--vlens-on-accent); }
 .vlens-thumb-more { margin-top:8px; }
 
 .vlens-inline-actions { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -961,7 +1037,7 @@ window.__ModuleLoader__.load({
 .vlens-subblock:last-child { margin-bottom:0; }
 .vlens-subblock-title { font-size:11.5px; font-weight:600; color:var(--dsw-alias-label-secondary); margin:0 0 6px; }
 .vlens-cover-opts { display:flex; flex-wrap:wrap; gap:8px; }
-.vlens-cover-opt { position:relative; display:inline-flex; align-items:center; gap:7px; min-height:40px; padding:4px 8px 4px 4px; border:1px solid var(--dsw-alias-border-l1); border-radius:8px; background:var(--dsw-alias-bg-layer-2); cursor:pointer; font-size:12px; }
+.vlens-cover-opt { position:relative; display:inline-flex; align-items:center; gap:7px; min-height:44px; max-width:100%; overflow-wrap:anywhere; padding:4px 8px 4px 4px; border:1px solid var(--vlens-border); border-radius:8px; background:var(--vlens-paper); cursor:pointer; font-size:12px; }
 .vlens-cover-opt.is-on { border-color:var(--vlens-accent); background:color-mix(in srgb, var(--vlens-accent) 10%, transparent); }
 .vlens-cover-opt.is-on .vlens-ico { color:var(--vlens-accent); }
 .vlens-cover-opt input { position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; }
@@ -972,8 +1048,8 @@ window.__ModuleLoader__.load({
 .vlens-avatar-img, .vlens-avatar-fallback { width:24px; height:24px; border-radius:50%; object-fit:cover; display:block; flex:none; background:var(--dsw-alias-bg-layer-2); }
 .vlens-avatar-fallback { display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); }
 
-.vlens-actionbar { position:sticky; bottom:0; z-index:3; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-top:14px; border-radius:12px; border:1px solid var(--vlens-border); background:var(--vlens-surface); box-shadow:0 -2px 12px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent); }
-.vlens-actionbar .vlens-btn-primary { min-height:38px; padding:0 16px; }
+.vlens-actionbar { position:sticky; bottom:max(8px,env(safe-area-inset-bottom)); z-index:3; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 14px 12px 18px; border-radius:15px; border:1px solid var(--vlens-border); background:var(--vlens-surface); box-shadow:0 5px 22px color-mix(in srgb, var(--vlens-ink) 10%, transparent); }
+.vlens-actionbar .vlens-btn-primary { min-height:44px; padding:0 19px; border-radius:10px; font-size:14px; }
 .vlens-action-info { min-width:0; flex:1; display:flex; flex-direction:column; gap:2px; }
 .vlens-action-summary { font-size:12px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; line-height:1.45; }
 .vlens-action-summary strong { color:var(--dsw-alias-label-primary); font-weight:600; }
@@ -981,19 +1057,28 @@ window.__ModuleLoader__.load({
 .vlens-action-note { font-size:11.5px; line-height:1.45; margin:0; overflow-wrap:anywhere; color:var(--dsw-alias-label-secondary); }
 .vlens-action-note.is-error, .vlens-inline-error { color:var(--vlens-error); }
 .vlens-action-note.is-ok { color:var(--vlens-success-text); }
+.vlens-action-note.is-warn, .vlens-job-item-note { color:var(--vlens-warn-text); font-size:12px; }
 
-.vlens-panel-card { padding:14px 14px 12px; }
-.vlens-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; min-width:0; }
-.vlens-card-title-row { display:flex; align-items:center; gap:7px; min-width:0; flex-wrap:wrap; }
-.vlens-card-title { font-size:14px; font-weight:600; margin:0; line-height:1.35; }
-.vlens-empty { display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; padding:18px 10px 15px; color:var(--dsw-alias-label-secondary); }
-.vlens-empty-icon { width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); margin-bottom:2px; }
-.vlens-empty-title { margin:0; font-size:13px; font-weight:600; color:var(--dsw-alias-label-primary); }
-.vlens-empty-desc { margin:0; font-size:11.5px; line-height:1.55; max-width:300px; }
-.vlens-history-save { margin-top:10px; padding-top:10px; border-top:1px solid var(--dsw-alias-border-l1); }
-.vlens-history-save-row { display:flex; align-items:center; gap:8px; min-width:0; }
-.vlens-history-save-icon { color:var(--dsw-alias-label-secondary); display:inline-flex; flex:none; }
-.vlens-history-save-text { flex:1; min-width:0; font:11.5px/1.45 ui-monospace, Consolas, monospace; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.vlens-side.vlens-card { padding:0 22px 16px; container:activity / inline-size; }
+.vlens-panel-head { display:flex; align-items:center; gap:24px; border-bottom:1px solid var(--vlens-border); margin-bottom:12px; min-width:0; }
+.vlens-root .vlens-switch { position:relative; display:flex; gap:8px; align-items:center; justify-content:center; background:transparent; color:var(--vlens-soft); border:0; font-weight:550; font-size:14px; line-height:1.35; min-height:59px; padding:0; }
+.vlens-switch[aria-pressed=true], .vlens-switch:hover { color:var(--vlens-ink); }
+.vlens-switch::after { content:''; position:absolute; height:2px; background:var(--vlens-primary-fill); inset:auto 0 -1px; border-radius:2px; transform:scaleX(0); transition:transform .18s ease; }
+.vlens-switch[aria-pressed=true]::after { transform:scaleX(1); }
+.vlens-number { border-radius:6px; padding:1px 6px; background:var(--dsw-alias-bg-layer-2); font-size:11px; }
+.vlens-number.is-live { color:var(--vlens-link); background:color-mix(in srgb,var(--vlens-accent) 12%,transparent); }
+.vlens-reload { margin-left:auto; width:36px; min-height:36px; flex:none; }
+.vlens-search { margin:16px 0; max-width:420px; }
+.vlens-search input { padding-right:40px; background:var(--vlens-paper); color:var(--vlens-ink); }
+.vlens-empty { display:flex; flex-direction:column; align-items:center; text-align:center; gap:7px; padding:clamp(16px,1.6cqw,22px) 8px; color:var(--vlens-soft); }
+.vlens-arch { color:var(--vlens-accent); margin-bottom:6px; }
+.vlens-empty-title { margin:0; font:600 18px/1.45 var(--vlens-serif); letter-spacing:.05em; color:var(--vlens-ink); }
+.vlens-empty-desc { margin:0; font-size:13px; line-height:1.6; max-width:310px; }
+.vlens-history-save { padding:10px 4px 17px; }
+.vlens-history-save-row { display:flex; align-items:center; gap:13px; min-width:0; }
+.vlens-history-save-icon { gap:7px; align-items:center; display:inline-flex; flex:none; font-size:13px; font-weight:500; }
+.vlens-history-save-row .vlens-btn-quiet { color:var(--vlens-link); font-size:13px; }
+.vlens-history-save-text { min-width:0; color:var(--vlens-soft); font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; direction:rtl; text-align:left; unicode-bidi:plaintext; }
 .vlens-history-save-ok { flex:none; display:inline-flex; align-items:center; gap:3px; font-size:11px; color:var(--vlens-success-text); }
 .vlens-history-save-edit { display:flex; flex-direction:column; gap:5px; }
 .vlens-history-save-line { display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap; }
@@ -1001,10 +1086,11 @@ window.__ModuleLoader__.load({
 .vlens-history-save-line .vlens-btn { flex:none; }
 .vlens-history-save-hint { margin:0; font-size:11px; line-height:1.5; color:var(--dsw-alias-label-secondary); }
 .vlens-history-save-error { margin:0; font-size:11.5px; line-height:1.45; color:var(--vlens-error); overflow-wrap:anywhere; }
-.vlens-queue-list { display:flex; flex-direction:column; gap:8px; max-height:320px; overflow-y:auto; padding-right:2px; }
-.vlens-job { border:1px solid var(--dsw-alias-border-l1); border-radius:9px; background:var(--dsw-alias-bg-layer-2); padding:10px 11px; }
+.vlens-queue-list { display:flex; flex-direction:column; }
+.vlens-job { padding:12px 0; overflow-wrap:anywhere; }
+.vlens-job + .vlens-job { border-top:1px solid var(--vlens-border); }
 .vlens-job-top { display:flex; align-items:center; gap:8px; min-width:0; }
-.vlens-job-title { flex:1; min-width:0; font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-job-title { flex:1; min-width:0; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .vlens-status { display:inline-flex; align-items:center; gap:4px; font-size:11px; white-space:nowrap; flex:none; color:var(--dsw-alias-label-secondary); }
 .vlens-status.is-running { color:var(--vlens-link); }
 .vlens-status.is-success { color:var(--vlens-success-text); }
@@ -1016,26 +1102,28 @@ window.__ModuleLoader__.load({
 .vlens-bar-fill { height:100%; background:var(--vlens-accent); border-radius:999px; transition:width .2s ease; }
 .vlens-bar.is-indeterminate .vlens-bar-fill { width:35%; position:absolute; animation:vlens-indet 1.1s ease-in-out infinite; }
 @keyframes vlens-indet { from { left:-35%; } to { left:100%; } }
-.vlens-job-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:5px; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.vlens-job-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:7px; font-size:12px; color:var(--vlens-soft); }
 .vlens-job-items { margin-top:6px; display:flex; flex-direction:column; gap:3px; }
 .vlens-job-items.is-scroll { max-height:160px; overflow-y:auto; padding-right:2px; }
-.vlens-job-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--dsw-alias-label-secondary); min-width:0; }
+.vlens-job-item { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--vlens-soft); min-width:0; flex-wrap:wrap; }
 .vlens-job-item-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vlens-job-item.is-error .vlens-job-item-label { color:var(--vlens-error); }
 .vlens-job-item-error { max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--vlens-error); }
 .vlens-job-error { margin-top:6px; font-size:11.5px; line-height:1.45; color:var(--vlens-error); overflow-wrap:anywhere; }
 .vlens-job-actions { display:flex; align-items:center; gap:6px; margin-top:7px; flex-wrap:wrap; }
 .vlens-inline-error { font-size:11.5px; line-height:1.45; margin:0 0 8px; display:flex; gap:6px; align-items:flex-start; overflow-wrap:anywhere; }
-.vlens-history-list { display:flex; flex-direction:column; max-height:360px; overflow-y:auto; margin:0 -4px; padding:0 4px; }
+.vlens-history-list { display:flex; flex-direction:column; margin:0 -4px; padding:0 4px; }
 .vlens-history-more { margin-top:6px; }
 .vlens-history-group { font-size:11px; color:var(--dsw-alias-label-secondary); font-weight:600; margin:8px 0 2px; }
 .vlens-history-group:first-child { margin-top:0; }
-.vlens-file-row { display:flex; align-items:center; gap:8px; padding:6px 4px; border-radius:7px; min-width:0; }
-.vlens-file-row:hover { background:var(--dsw-alias-interactive-bg-hover); }
-.vlens-file-icon { flex:none; width:28px; height:28px; border-radius:7px; background:var(--dsw-alias-bg-layer-2); display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); }
+.vlens-file-row { display:flex; align-items:center; gap:13px; padding:10px 6px; border-radius:10px; min-width:0; }
+.vlens-file-row:hover { background:var(--vlens-hover); }
+.vlens-file-icon { flex:none; width:38px; height:38px; border-radius:11px; display:grid; place-items:center; color:var(--vlens-link); background:color-mix(in srgb,currentColor 9%,transparent); }
+.vlens-file-icon.is-audio { color:var(--vlens-warn-text); }
+.vlens-file-icon.is-image { color:var(--vlens-success-text); }
 .vlens-file-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
-.vlens-file-name { font-size:12px; color:var(--dsw-alias-label-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.vlens-file-meta { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-file-name { font-size:14px; font-weight:500; color:var(--dsw-alias-label-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vlens-file-meta { font-size:12px; color:var(--dsw-alias-label-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .vlens-row-error { font-size:11px; color:var(--vlens-error); margin:0 0 4px 36px; overflow-wrap:anywhere; }
 
 .vlens-settings-wrap { max-width:780px; margin:0 auto; display:flex; flex-direction:column; gap:16px; padding-bottom:28px; }
@@ -1067,28 +1155,79 @@ window.__ModuleLoader__.load({
 .vlens-engine-name { font-weight:600; min-width:52px; }
 .vlens-engine-path { color:var(--dsw-alias-label-secondary); font:11px/1.5 ui-monospace, Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
 
-@media (max-width:900px) {
-  .vlens-grid { grid-template-columns:minmax(0,1fr); }
-  .vlens-main-col { display:contents; }
-  .vlens-side { order:1; }
-  .vlens-actionbar { order:2; margin-top:0; }
-  .vlens-side { position:static; max-height:none; overflow:visible; }
-  .vlens-body { padding:16px 16px 0; }
-  .vlens-head { padding:12px 16px 10px; }
-  .vlens-sub { margin-left:0; }
+.vlens-settings-head { padding:16px 0; color:var(--vlens-primary-fill); }
+.vlens-settings-wrap .vlens-settings-card { padding:20px 22px; }
+.vlens-settings-wrap .vlens-settings-card-title { font-size:16px; margin-bottom:10px; }
+.vlens-settings-wrap .vlens-textarea { color:var(--vlens-ink); }
+.vlens-root .vlens-adv > summary, .vlens-root .vlens-inline-link { min-height:32px; font-size:13px; }
+.vlens-root .vlens-input-clear { width:32px; height:32px; right:3px; }
+@container activity (max-width:440px) {
+  .vlens-panel-head { gap:16px; }
+  .vlens-root .vlens-switch { gap:5px; font-size:13px; min-height:53px; }
+  .vlens-locate > span:not(.vlens-spinner) { display:none; }
+  .vlens-job-top { flex-wrap:wrap; }
+  .vlens-job-title { flex:1 0 100%; }
+  .vlens-job-top .vlens-btn { margin-left:auto; }
+  .vlens-file-row { padding-inline:0; gap:9px; }
 }
-@media (max-width:560px) {
-  .vlens-media { flex-direction:column; }
-  .vlens-cover, .vlens-cover-fallback { width:100%; height:160px; }
-  .vlens-actionbar { flex-wrap:wrap; }
-  .vlens-action-buttons { width:100%; justify-content:flex-end; }
+@container activity (max-width:330px) {
+  .vlens-switch .vlens-ico { display:none; }
+  .vlens-panel-head { gap:12px; }
+}
+@container vlens (max-width:900px) {
+  .vlens-grid.is-ready { grid-template-columns:minmax(0,1fr); }
+  .vlens-grid.is-ready .vlens-side { position:static; max-height:none; overflow:visible; }
+  .vlens-sub { display:none; }
+  .vlens-hero.is-compact { padding:16px; gap:14px; }
+  .vlens-hero.is-compact .vlens-wordmark { font-size:0; gap:0; }
+}
+@container vlens (max-width:630px) {
+  .vlens-hero { --inset:22px; min-height:clamp(305px,89cqw,375px); }
+  .vlens-hero::before { background-position:center,80% 67%; border-radius:14px; }
+  .vlens-hero.is-compact { grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; grid-template-areas:'mark toggle' 'command command'; padding:12px 14px 15px; gap:9px; }
+  .vlens-hero.is-compact .vlens-wordmark { font-size:12px; gap:7px; letter-spacing:.19em; }
+  .vlens-hero .vlens-view-toggle { width:40px; min-height:40px; padding:0; }
+  .vlens-hero .vlens-view-toggle span, .vlens-parse-text svg { display:none; }
+  .vlens-hero .vlens-inline { margin-top:14px; padding:4px; gap:2px; border-radius:12px; }
+  .vlens-hero .vlens-parse-btn { padding:0 12px; font-size:13px; }
+  .vlens-hero .vlens-url-input, .vlens-hero .vlens-url-input:focus { font-size:13px; padding-inline:10px 4px; min-height:44px; }
+  .vlens-hero .vlens-input-wrap .vlens-input-icon { display:none; }
+  .vlens-hero .vlens-url-input:not(:placeholder-shown) { padding-right:34px; }
+  .vlens-history-save-row { gap:6px; }
+  .vlens-media { gap:13px; padding:15px; }
+  .vlens-media-title { font-size:16px; margin-top:5px; }
+  .vlens-frame { aspect-ratio:1; }
+  .vlens-note-line { margin-top:4px; }
+  .vlens-picker-block { padding:14px; }
+  .vlens-card.vlens-side, .vlens-settings-wrap .vlens-settings-card { padding-inline:14px; }
+  .vlens-actionbar { padding:10px 12px; gap:10px; }
+  .vlens-actionbar .vlens-btn-primary { padding:0 12px; }
+  .vlens-adv-field, .vlens-adv-field select { width:100%; min-width:0; }
+  .vlens-seg-btn { padding:0 7px; font-size:12px; }
+  .vlens-seg-btn svg { display:none; }
   .vlens-setting-row { grid-template-columns:minmax(0,1fr); gap:4px; }
   .vlens-setting-label { padding-top:0; }
   .vlens-qr-box { flex-direction:column; align-items:center; }
-  .vlens-head-actions .vlens-btn span { display:none; }
+}
+@container vlens (max-width:410px) {
+  .vlens-hero .vlens-url-input::placeholder { text-overflow:ellipsis; }
+  .vlens-hero .vlens-parse-btn { padding:0 9px; }
+  .vlens-hero .vlens-title { font-size:clamp(27px,9cqw,36px); }
+  .vlens-qgrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .vlens-qcard { padding:10px; }
+  .vlens-qrow { gap:4px; }
+  .vlens-actionbar .vlens-btn-primary svg { display:none; }
+}
+@media (pointer:coarse) {
+  .vlens-root :is(.vlens-btn,.vlens-seg-btn,.vlens-select,.vlens-check,.vlens-inline-link,.vlens-adv > summary) { min-height:44px; }
+  .vlens-root :is(.vlens-view-toggle,.vlens-reload,.vlens-locate,.vlens-input-clear) { min-width:44px; min-height:44px; }
+  .vlens-root .vlens-input { min-height:44px; font-size:16px; }
+}
+@media (forced-colors:active) {
+  .vlens-switch[aria-pressed=true], .vlens-seg-item.is-on .vlens-seg-btn, .vlens-qcard.is-on { outline:2px solid Highlight; outline-offset:-3px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .vlens-spinner { animation-duration:2.4s; }
+  .vlens-root *, .vlens-root *::after { animation:none !important; transition:none !important; }
   .vlens-skel { animation:none; opacity:.75; }
   .vlens-bar-fill, .vlens-btn, .vlens-chip, .vlens-thumb, .vlens-input, .vlens-textarea, .vlens-select { transition:none; }
   .vlens-bar.is-indeterminate .vlens-bar-fill { animation:none; left:0; }
@@ -1101,6 +1240,21 @@ window.__ModuleLoader__.load({
 
     function SidebarIcon() {
       return icon('download', 18)
+    }
+
+    // Native dialog handles focus trapping, Escape and returning to the opener.
+    function CoverPreview(props) {
+      var modal = useRef(null)
+      return h('div', { className: 'vlens-frame' },
+        h('button', { type: 'button', className: 'vlens-cover-button', 'aria-label': t('preview'), 'aria-haspopup': 'dialog',
+          onClick: function () { modal.current.showModal() } },
+          h(SafeImg, { src: props.src, alt: t('coverAlt'), className: 'vlens-cover', fallbackClass: 'vlens-cover-fallback' }),
+          h('span', { className: 'vlens-expand' }, icon('expand', 14))),
+        h('dialog', { ref: modal, className: 'vlens-preview', 'aria-label': t('preview'),
+          onClick: function (e) { if (e.target === e.currentTarget) modal.current.close() } },
+          h('button', { type: 'button', className: 'vlens-btn vlens-close', 'aria-label': t('closePreview'),
+            onClick: function () { modal.current.close() } }, icon('x', 18)),
+          h(SafeImg, { src: props.src, alt: t('coverAlt'), className: 'vlens-still', fallbackClass: 'vlens-cover-fallback' })))
     }
 
     function Panel() {
@@ -1117,8 +1271,9 @@ window.__ModuleLoader__.load({
         pick: { mode: 'video', group: null, fps: 'auto', codec: 'auto', audioId: '', extraAudio: false, audioMp3: false, coverIds: [], imageIds: [], avatar: false },
         qualitiesExpanded: false, imagesExpanded: false,
         submitBusy: false, submitErr: '', submitNote: '',
-        lastSubmit: null,
-        jobs: [], jobsLoaded: false, jobsErr: '', jobExpand: {}, cancelling: {}, queueErr: '',
+        retryPayloads: new Map(), jobActions: new Map(),
+        activity: '', historyFilter: '',
+        jobs: [], jobsLoaded: false, jobsErr: '', jobExpand: {}, queueErr: '',
         history: [], historyLoaded: false, historyLoading: false, historyErr: '', historyShown: 60,
         opening: '', openErrors: {},
         saveDirEditing: false, saveDirDraft: '', saveDirSaving: false, saveDirErr: '', saveDirSaved: false, saveDirPicking: false,
@@ -1127,16 +1282,24 @@ window.__ModuleLoader__.load({
       var set = st[1]
       var alive = useRef(true)
       var timers = useRef({ jobs: null, qr: null, note: null, saveDir: null })
-      var jobsSig = useRef('')
+      var jobsSig = useRef(null)
+      var requests = useRef({})
+      var submitting = useRef(new Set())
+      var settingsBusy = Boolean(s.settingsSaving || s.saveDirPicking || s.saveDirSaving)
 
       function patch(o) {
         if (!alive.current) return
         set(function (prev) {
-          var next = {}
-          for (var k in prev) if (Object.prototype.hasOwnProperty.call(prev, k)) next[k] = prev[k]
-          for (var j in o) if (Object.prototype.hasOwnProperty.call(o, j)) next[j] = o[j]
-          return next
+          var changes = typeof o === 'function' ? o(prev) : o
+          return changes ? Object.assign({}, prev, changes) : prev
         })
+      }
+
+      // 同一资源只接受最后一次请求的结果，旧请求即使失败也不能覆盖新状态。
+      function beginRead(key) {
+        var token = {}
+        requests.current[key] = token
+        return function () { return alive.current && requests.current[key] === token }
       }
 
       function setPick(o) {
@@ -1151,61 +1314,96 @@ window.__ModuleLoader__.load({
 
       // ---- 加载 ----
       function loadState() {
+        var current = beginRead('state')
         patch({ statusErr: '' })
         getJson('/state').then(function (r) {
-          if (!alive.current) return
+          if (!current()) return
           if (r && r.ok) patch({ status: r, statusErr: '' })
           else patch({ statusErr: (r && r.message) || t('stateLoadFailed') })
         }).catch(function (e) {
-          if (alive.current) patch({ statusErr: String((e && e.message) || e) })
+          if (current()) patch({ statusErr: String((e && e.message) || e) })
         })
       }
 
-      function applySettings(settings) {
-        patch({
-          settings: settings, dirDraft: settings.downloadDir || '', proxyDraft: settings.proxy || '',
-          cookieFileDraft: settings.cookiesFile || '', browserDraft: settings.cookiesFromBrowser || '',
-          settingsLoadErr: '',
+      function applySettings(settings, savedKey) {
+        requests.current.settings = null
+        patch(function (prev) {
+          var changes = { settings: settings, settingsLoadErr: '' }
+          var fields = { downloadDir: 'dirDraft', proxy: 'proxyDraft', cookiesFile: 'cookieFileDraft', cookiesFromBrowser: 'browserDraft' }
+          for (var key in fields) {
+            var draft = fields[key]
+            // 服务端总是返回完整配置。别覆盖其他输入框或提交后新编辑的内容。
+            var baseline = key === savedKey ? s[draft] : (prev.settings && prev.settings[key]) || ''
+            if (!prev.settings || prev[draft] === baseline) {
+              changes[draft] = settings[key] || ''
+            }
+            if (key === savedKey && prev[draft] !== s[draft]) changes.settingsSaved = ''
+          }
+          return changes
         })
       }
-      function loadSettings() {
+      function loadSettings(savedKey) {
+        var current = beginRead('settings')
         patch({ settingsLoadErr: '' })
         getJson('/settings').then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok && r.settings) applySettings(r.settings)
+          if (!current()) return
+          if (r && r.ok && r.settings) applySettings(r.settings, savedKey)
           else patch({ settingsLoadErr: (r && r.message) || t('settingsLoadFailed') })
         }).catch(function (e) {
-          if (alive.current) patch({ settingsLoadErr: String((e && e.message) || e) })
+          if (current()) patch({ settingsLoadErr: String((e && e.message) || e) })
         })
       }
 
       function loadHistory() {
+        var current = beginRead('history')
         patch({ historyLoading: true, historyErr: '' })
         getJson('/history?limit=200').then(function (r) {
-          if (!alive.current) return
+          if (!current()) return
           if (r && r.ok) patch({ history: Array.isArray(r.items) ? r.items : [], historyLoaded: true, historyLoading: false, historyErr: '' })
           else patch({ historyLoaded: true, historyLoading: false, historyErr: (r && r.message) || t('historyLoadFailed') })
         }).catch(function (e) {
-          if (alive.current) patch({ historyLoaded: true, historyLoading: false, historyErr: String((e && e.message) || e) })
+          if (current()) patch({ historyLoaded: true, historyLoading: false, historyErr: String((e && e.message) || e) })
         })
       }
 
+      function reloadDirectory() {
+        patch({ history: [], historyLoaded: false, historyShown: 60, historyFilter: '', openErrors: {} })
+        loadHistory()
+      }
+
+      function clearJobsTimer() {
+        if (timers.current.jobs !== null) clearTimeout(timers.current.jobs)
+        timers.current.jobs = null
+      }
       function scheduleJobs(ms) {
-        if (timers.current.jobs) return
+        clearJobsTimer()
         timers.current.jobs = setTimeout(function () {
           timers.current.jobs = null
           if (alive.current) loadJobs()
         }, ms)
       }
       function loadJobs() {
+        clearJobsTimer()
+        var current = beginRead('jobs')
         getJson('/jobs').then(function (r) {
-          if (!alive.current) return
+          if (!current()) return
           if (r && r.ok) {
             var js = Array.isArray(r.jobs) ? r.jobs : []
             var sig = js.map(function (j) { return j.id + ':' + j.status }).join('|')
-            var changed = sig !== jobsSig.current
+            var changed = jobsSig.current !== null && sig !== jobsSig.current
             jobsSig.current = sig
-            patch({ jobs: js, jobsLoaded: true, jobsErr: '' })
+            patch(function (prev) {
+              var payloads = new Map(prev.retryPayloads), actions = new Map(), expanded = {}
+              var retryable = new Set()
+              js.forEach(function (j) {
+                if (prev.jobExpand[j.id]) expanded[j.id] = true
+                if (j.status === 'running' || j.status === 'error') retryable.add(j.id)
+                var action = prev.jobActions.get(j.id)
+                if (action && j.status !== 'canceled' && !(action.busy === 'cancel' && j.status !== 'running')) actions.set(j.id, action)
+              })
+              payloads.forEach(function (_, id) { if (!retryable.has(id)) payloads.delete(id) })
+              return { jobs: js, jobsLoaded: true, jobsErr: '', retryPayloads: payloads, jobActions: actions, jobExpand: expanded }
+            })
             if (changed) loadHistory()
             var running = js.some(function (j) { return j.status === 'running' })
             scheduleJobs(running ? 1200 : 15000)
@@ -1214,8 +1412,7 @@ window.__ModuleLoader__.load({
             scheduleJobs(15000)
           }
         }).catch(function (e) {
-          if (!alive.current) return
-          jobsSig.current = ''
+          if (!current()) return
           patch({ jobsLoaded: true, jobsErr: String((e && e.message) || e) })
           scheduleJobs(15000)
         })
@@ -1226,10 +1423,11 @@ window.__ModuleLoader__.load({
         loadState(); loadSettings(); loadJobs(); loadHistory()
         return function () {
           alive.current = false
-          if (timers.current.jobs) clearTimeout(timers.current.jobs)
+          requests.current = {}
+          clearJobsTimer()
           if (timers.current.note) clearTimeout(timers.current.note)
           if (timers.current.saveDir) clearTimeout(timers.current.saveDir)
-          if (timers.current.qr) clearInterval(timers.current.qr)
+          clearQrTimer()
         }
       }, [])
 
@@ -1249,7 +1447,6 @@ window.__ModuleLoader__.load({
           var videos = assets.videos || []
           var images = assets.images || []
           var audios = assets.audios || []
-          var source = info.source || ''
           var pureAudio = !videos.length && Boolean(info.hasAudio)
           var mode = videos.length ? 'video' : (pureAudio ? 'audio' : 'none')
           var firstGroup = qualityGroups(videos)[0] || null
@@ -1266,54 +1463,82 @@ window.__ModuleLoader__.load({
       }
 
       // ---- 下载 / 队列 ----
+      function submittedJob(id, payload, previousId) {
+        // 仅在此面板内存里保留原链接、短期引用和选择；不回传解析详情。
+        patch(function (prev) {
+          var payloads = new Map(prev.retryPayloads)
+          if (previousId) payloads.delete(previousId)
+          payloads.set(id, payload)
+          if (payloads.size > 50) payloads.delete(payloads.keys().next().value)
+          return { retryPayloads: payloads, activity: 'queue' }
+        })
+        jobsSig.current = ''
+        loadJobs()
+      }
+
       function doDownload() {
+        if (s.submitBusy || submitting.current.has(null)) return
         var sel = s.info ? buildSelection(s.info, s.pick) : null
         if (!sel || !sel.hasAny) { patch({ submitErr: t('selectAtLeast') }); return }
-        var payload = { url: s.parsedUrl || String(s.url || '').trim(), info: s.info, pick: sel.pick }
-        patch({ submitBusy: true, submitErr: '', submitNote: '' })
+        var notice = selectionNotice(sel, s.info.source, s.status)
+        if (notice && notice.blocked) { patch({ submitErr: t(notice.key) }); return }
+        var payload = { url: s.parsedUrl || String(s.url || '').trim(), info: { ref: s.info.ref }, pick: sel.pick }
+        submitting.current.add(null)
+        patch({ submitBusy: true, submitErr: '', submitNote: '', queueErr: '' })
+        function finish(error) {
+          patch(function (prev) {
+            // 用户在响应前已换链接或素材，旧任务的消息不能贴在新选择上。
+            if (prev.info !== s.info || prev.pick !== s.pick) {
+              return { submitBusy: false, queueErr: error ? (s.info.title || t('untitled')) + '：' + error : '' }
+            }
+            return { submitBusy: false, submitErr: error, submitNote: error ? '' : t('submitted') }
+          })
+        }
         post('/download', payload).then(function (r) {
           if (!alive.current) return
-          if (!r || !r.ok) { patch({ submitBusy: false, submitErr: (r && r.message) || t('submitFailed') }); return }
-          patch({
-            submitBusy: false, submitNote: t('submitted'), submitErr: '',
-            lastSubmit: { url: payload.url, info: payload.info, pick: payload.pick, jobId: r.job && r.job.id },
-          })
+          if (!r || !r.ok || !r.job || !r.job.id) { finish((r && r.message) || t('submitFailed')); return }
+          finish('')
+          submittedJob(r.job.id, payload)
           if (timers.current.note) clearTimeout(timers.current.note)
           timers.current.note = setTimeout(function () { if (alive.current) patch({ submitNote: '' }) }, 4500)
-          loadJobs()
         }).catch(function (e) {
-          if (alive.current) patch({ submitBusy: false, submitErr: String((e && e.message) || e) })
+          finish(String((e && e.message) || e))
+        }).finally(function () { submitting.current.delete(null) })
+      }
+
+      function setJobAction(id, action) {
+        patch(function (prev) {
+          var actions = new Map(prev.jobActions)
+          actions.set(id, action)
+          return { jobActions: actions }
         })
       }
 
-      function retryJob() {
-        var last = s.lastSubmit
-        if (!last) return
-        patch({ queueErr: '' })
-        post('/download', { url: last.url, info: last.info, pick: last.pick }).then(function (r) {
+      function runJobAction(id, action) {
+        var retry = action === 'retry'
+        var body = retry ? s.retryPayloads.get(id) : { id: id }
+        if (!body || submitting.current.has(id) || (s.jobActions.get(id) || {}).busy) return
+        submitting.current.add(id)
+        setJobAction(id, { busy: action })
+        function failed(message) {
           if (!alive.current) return
-          if (!r || !r.ok) { patch({ queueErr: t('retryFailed') + '：' + ((r && r.message) || t('submitFailed')) }); return }
-          patch({ lastSubmit: Object.assign({}, last, { jobId: r.job && r.job.id }), submitNote: t('submitted') })
-          loadJobs()
-        }).catch(function (e) {
-          if (alive.current) patch({ queueErr: t('retryFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      function cancelJob(id) {
-        patch({ cancelling: Object.assign({}, s.cancelling, { [id]: true }), queueErr: '' })
-        post('/cancel', { id: id }).then(function (r) {
+          var reason = retry ? t('retryFailed') : t('cancelFailed')
+          setJobAction(id, { error: message ? reason + '：' + message : reason })
+          if (!retry) loadJobs()
+        }
+        post(retry ? '/download' : '/cancel', body).then(function (r) {
           if (!alive.current) return
-          if (r && r.ok) {
-            var nc = Object.assign({}, s.cancelling); delete nc[id]
-            patch({ cancelling: nc })
-            loadJobs()
+          if (!r || !r.ok || (retry && (!r.job || !r.job.id))) { failed(r && r.message); return }
+          if (retry) {
+            setJobAction(id, { note: t('retried') })
+            submittedJob(r.job.id, body, id)
           } else {
-            patch({ cancelling: Object.assign({}, s.cancelling, { [id]: false }), queueErr: t('cancelFailed') })
+            // /cancel 仅确认已发出中止请求，实际终态以 /jobs 为准。
+            loadJobs()
           }
         }).catch(function (e) {
-          if (alive.current) patch({ cancelling: Object.assign({}, s.cancelling, { [id]: false }), queueErr: t('cancelFailed') })
-        })
+          failed(String((e && e.message) || e))
+        }).finally(function () { submitting.current.delete(id) })
       }
 
       function toggleJob(id) { patch({ jobExpand: Object.assign({}, s.jobExpand, { [id]: !s.jobExpand[id] }) }) }
@@ -1321,7 +1546,7 @@ window.__ModuleLoader__.load({
       // ---- 历史 ----
       function openFile(p) {
         patch({ opening: p, openErrors: Object.assign({}, s.openErrors, { [p]: '' }) })
-        fetch(API + '/open?p=' + encodeURIComponent(p)).then(function (r) { return r.json() }).then(function (r) {
+        post('/open', { path: p }).then(function (r) {
           if (!alive.current) return
           if (r && r.ok) patch({ opening: '' })
           else patch({ opening: '', openErrors: Object.assign({}, s.openErrors, { [p]: (r && r.message) || t('openFailed') }) })
@@ -1341,7 +1566,7 @@ window.__ModuleLoader__.load({
       }
       /** 打开系统原生文件夹选择器；选中后立刻保存，取消则安静返回。 */
       function pickSaveDir() {
-        if (s.saveDirPicking || s.saveDirSaving) return
+        if (settingsBusy) return
         if (timers.current.saveDir) { clearTimeout(timers.current.saveDir); timers.current.saveDir = null }
         patch({ saveDirPicking: true, saveDirErr: '', saveDirSaved: false, saveDirEditing: false })
         post('/folder-picker', {}).then(function (r) {
@@ -1360,7 +1585,8 @@ window.__ModuleLoader__.load({
         })
       }
       function saveHistoryDir(dirOverride) {
-        var dir = String(dirOverride !== undefined ? dirOverride : (s.saveDirDraft || '')).trim()
+        if (settingsBusy) return
+        var dir = (typeof dirOverride === 'string' ? dirOverride : (s.saveDirDraft || '')).trim()
         if (!dir) { patch({ saveDirErr: t('saveDirRequired') }); return }
         patch({ saveDirSaving: true, saveDirPicking: false, saveDirErr: '', saveDirSaved: false })
         post('/settings', { downloadDir: dir }).then(function (r) {
@@ -1372,7 +1598,7 @@ window.__ModuleLoader__.load({
             if (timers.current.saveDir) clearTimeout(timers.current.saveDir)
             timers.current.saveDir = setTimeout(function () { if (alive.current) patch({ saveDirSaved: false }) }, 4000)
             loadState()
-            loadHistory()
+            reloadDirectory()
           } else {
             patch({ saveDirSaving: false, saveDirEditing: true, saveDirDraft: dir, saveDirErr: (r && r.message) || t('saveFailed') })
           }
@@ -1383,15 +1609,16 @@ window.__ModuleLoader__.load({
 
       // ---- 设置 / 登录 ----
       function saveSetting(key, patchObj) {
+        if (settingsBusy) return
         patch({ settingsSaving: key, settingsErr: '', settingsSaved: '' })
         post('/settings', patchObj).then(function (r) {
           if (!alive.current) return
           if (r && r.ok) {
             var next = r.settings || s.settings
             patch({ settingsSaving: '', settingsSaved: key, settingsErr: '' })
-            if (next) applySettings(next)
+            if (next) applySettings(next, key)
             loadState()
-            if (key === 'downloadDir') loadHistory()
+            if (key === 'downloadDir') reloadDirectory()
           } else {
             patch({ settingsSaving: '', settingsSaved: '', settingsErr: (r && r.message) || t('saveFailed') })
           }
@@ -1401,10 +1628,11 @@ window.__ModuleLoader__.load({
       }
 
       function applyBrowser() {
+        if (settingsBusy) return
         patch({ settingsSaving: 'cookiesFromBrowser', settingsErr: '', settingsSaved: '' })
         post('/login/browser', { browser: String(s.browserDraft || '') }).then(function (r) {
           if (!alive.current) return
-          if (r && r.ok) { patch({ settingsSaving: '', settingsSaved: 'cookiesFromBrowser' }); loadSettings(); loadState() }
+          if (r && r.ok) { patch({ settingsSaving: '', settingsSaved: 'cookiesFromBrowser' }); loadSettings('cookiesFromBrowser'); loadState() }
           else patch({ settingsSaving: '', settingsErr: (r && r.message) || t('saveFailed') })
         }).catch(function (e) {
           if (alive.current) patch({ settingsSaving: '', settingsErr: t('saveFailed') + '：' + String((e && e.message) || e) })
@@ -1412,37 +1640,51 @@ window.__ModuleLoader__.load({
       }
 
       function clearQrTimer() {
-        if (timers.current.qr) { clearInterval(timers.current.qr); timers.current.qr = null }
+        requests.current.qr = null
+        if (timers.current.qr) { clearTimeout(timers.current.qr); timers.current.qr = null }
       }
       function startQr() {
         clearQrTimer()
+        var current = beginRead('qr')
         patch({ qr: null, qrState: 'starting', qrMsg: '', loginErr: '', loginNote: '' })
         post('/qr/start', {}).then(function (r) {
-          if (!alive.current) return
+          if (!current()) return
           if (!r || !r.ok) { patch({ qrState: 'error', qrMsg: (r && r.message) || t('qrFailed') }); return }
           patch({ qr: r, qrState: 'waiting', qrMsg: '' })
-          timers.current.qr = setInterval(function () {
-            if (!alive.current) return
+          var expires = Date.now() + 180000
+          var failures = 0
+          function stop(state, message) {
+            clearQrTimer()
+            patch({ qr: null, qrState: state, qrMsg: message })
+          }
+          function poll() {
+            if (!current()) return
+            if (Date.now() >= expires) { stop('expired', t('qrExpired')); return }
             post('/qr/poll', { key: r.key }).then(function (p2) {
-              if (!alive.current || !p2 || !p2.ok) return
+              if (!current()) return
+              if (!p2 || !p2.ok || p2.state === 'unknown') { stop('error', (p2 && p2.message) || t('qrFailed')); return }
+              failures = 0
               if (p2.state === 'ok') {
                 clearQrTimer()
                 patch({ qr: null, qrState: 'ok', qrMsg: '', loginNote: t('qrOk'), loginErr: '' })
                 loadState(); loadSettings()
               } else if (p2.state === 'scanned') patch({ qrState: 'scanned' })
-              else if (p2.state === 'expired') {
-                clearQrTimer()
-                patch({ qrState: 'expired', qrMsg: t('qrExpired') })
-              }
-            }).catch(function () { })
-          }, 2000)
+              else if (p2.state === 'expired') stop('expired', t('qrExpired'))
+            }).catch(function () {
+              if (current() && ++failures >= 3) stop('error', t('qrFailed'))
+            }).finally(function () {
+              if (current()) timers.current.qr = setTimeout(poll, 2000)
+            })
+          }
+          timers.current.qr = setTimeout(poll, 2000)
         }).catch(function (e) {
-          if (alive.current) patch({ qrState: 'error', qrMsg: t('qrFailed') + '：' + String((e && e.message) || e) })
+          if (current()) patch({ qrState: 'error', qrMsg: t('qrFailed') + '：' + String((e && e.message) || e) })
         })
       }
 
       function logoutBili() {
-        patch({ loginSaving: 'logout', loginErr: '', loginNote: '' })
+        clearQrTimer()
+        patch({ loginSaving: 'logout', loginErr: '', loginNote: '', qr: null, qrState: 'idle' })
         post('/logout', {}).then(function (r) {
           if (!alive.current) return
           if (r && r.ok) { patch({ loginSaving: '', qr: null, qrState: 'idle', loginNote: '', loginErr: '' }); clearQrTimer(); loadState(); loadSettings() }
@@ -1472,22 +1714,15 @@ window.__ModuleLoader__.load({
       // 渲染：公共
       // ===================================================================
       var isSettings = s.view === 'settings'
-      var head = h('header', { className: 'vlens-head' },
-        h('div', { className: 'vlens-head-main' },
-          h('div', { className: 'vlens-title-row' },
-            h('span', { className: 'vlens-title-icon' }, icon('download', 17)),
-            h('h1', { className: 'vlens-title' }, t('title')),
-          ),
-          h('p', { className: 'vlens-sub' }, t('subtitle')),
-        ),
-        h('div', { className: 'vlens-head-actions' },
-          h('button', {
-            type: 'button', className: 'vlens-btn vlens-btn-ghost' + (isSettings ? '' : ' vlens-btn-ghost'),
-            'aria-label': isSettings ? t('backToDownload') : t('settings'),
-            onClick: function () { patch({ view: isSettings ? 'main' : 'settings', settingsErr: '', settingsSaved: '', loginErr: '', loginNote: '', saveDirEditing: false, saveDirErr: '', saveDirSaved: false }) },
-          }, icon(isSettings ? 'arrowLeft' : 'sliders', 15), h('span', null, isSettings ? t('backToDownload') : t('settings'))),
-        ),
-      )
+      var viewButton = h('button', {
+        type: 'button', className: 'vlens-btn vlens-view-toggle',
+        'aria-label': isSettings ? t('backToDownload') : t('settings'),
+        onClick: function () {
+          if (isSettings) clearQrTimer()
+          patch({ view: isSettings ? 'main' : 'settings', qr: null, qrState: 'idle', settingsErr: '', settingsSaved: '', loginErr: '', loginNote: '', saveDirEditing: false, saveDirErr: '', saveDirSaved: false })
+        },
+      }, icon(isSettings ? 'arrowLeft' : 'sliders', 17), h('span', null, isSettings ? t('backToDownload') : t('settings')))
+      var signature = h('span', { className: 'vlens-wordmark', lang: 'en' }, icon('iris', 24), 'Video Lens')
 
       // ===================================================================
       // 渲染：设置
@@ -1516,7 +1751,7 @@ window.__ModuleLoader__.load({
         function saveBtn(key, onClick, idleLabel, busyLabel) {
           var busy = s.settingsSaving === key
           return h('button', {
-            type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: busy, onClick: onClick,
+            type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, onClick: onClick,
           }, busy
             ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, busyLabel || t('saving')))
             : idleLabel || t('save'))
@@ -1671,7 +1906,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'vlens-alert-body' },
               h('div', { className: 'vlens-alert-title' }, t('settingsLoadFailed')),
               h('div', { className: 'vlens-alert-msg' }, s.settingsLoadErr),
-              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadSettings }, t('retry'))))))
+              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: function () { loadSettings() } }, t('retry'))))))
         }
         if (!s.settings && !s.settingsLoadErr) {
           top.push(h('div', { key: 'skel', className: 'vlens-card' },
@@ -1681,21 +1916,24 @@ window.__ModuleLoader__.load({
         } else if (s.settings) {
           top.push(cardSave, loginCard, engineCard)
         }
-        return h('div', { className: 'vlens-body' },
-          h('div', { className: 'vlens-settings-wrap' }, top),
+        return h('div', { key: 'settings', className: 'vlens-body' },
+          h('div', { className: 'vlens-settings-wrap' }, h('header', { className: 'vlens-settings-head' }, signature, viewButton), top),
         )
       }
 
       // ===================================================================
       // 渲染：主视图组件
       // ===================================================================
-      function renderGuide() {
-        return h('div', { className: 'vlens-guide' },
-          h('span', { className: 'vlens-guide-icon' }, icon('link', 20)),
-          h('p', { className: 'vlens-guide-title' }, t('emptyTitle')),
-          h('p', { className: 'vlens-guide-desc' }, t('emptyDesc')),
-          h('span', { className: 'vlens-guide-scope' }, icon('info', 13), h('span', null, t('emptyScope'))),
-        )
+      function emptyFrame(kind) {
+        return h('div', { className: 'vlens-empty' },
+          h('svg', { className: 'vlens-arch', width: 108, height: 58, viewBox: '0 0 108 58', fill: 'none', stroke: 'currentColor',
+            strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+            h('path', { d: 'M7 50h94M22 54h63M18 50V35c30-3 46-13 67-30v45M26 50V34m53 16V10', opacity: .63 }),
+            h('path', { d: 'M18 35c30-3 46-13 67-30v45H18Z', stroke: 'none', fill: 'currentColor', opacity: .07 }),
+            h('circle', { cx: 39, cy: 16, r: 8, fill: 'currentColor', opacity: .35 }),
+            h('path', { strokeWidth: 1.6, d: kind === 'queue' ? 'M59 25v15m-6-6 6 6 6-6m-15 9h18' : 'M49 42V30h8l3 3h9v9z' })),
+          h('p', { className: 'vlens-empty-title' }, kind === 'queue' ? t('queueEmptyTitle') : t('historyEmptyTitle')),
+          h('p', { className: 'vlens-empty-desc' }, kind === 'queue' ? t('queueEmptyDesc') : t('historyEmptyDesc')))
       }
 
       function renderParseError() {
@@ -1705,7 +1943,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'vlens-alert-icon' }, icon('alert', 16)),
           h('div', { className: 'vlens-alert-body' },
             h('p', { className: 'vlens-alert-title' }, t('parseFailed')),
-            h('p', { className: 'vlens-alert-msg' }, msg),
+            h('p', { className: 'vlens-alert-msg' }, long ? msg.split('\n')[0].slice(0, 80) + '…' : msg),
             long ? h('details', { className: 'vlens-alert-details' },
               h('summary', null, t('showDetails')),
               h('pre', null, msg)) : null,
@@ -1736,21 +1974,19 @@ window.__ModuleLoader__.load({
         var images = assets.images || []
         var pureAudio = !videos.length && Boolean(info.hasAudio)
         var kindLabel = images.length && !videos.length ? t('kindImages') : (pureAudio ? t('kindAudio') : (videos.length ? t('kindVideo') : ''))
-        var note = images.length && !videos.length ? t('noVideo') : ''
         var author = assets.author || (info.up && info.up.name) || ''
-        return h('article', { className: 'vlens-card vlens-media' },
+        return h('article', { className: 'vlens-media' },
           assets.cover
-            ? h(SafeImg, { key: 'cover-' + assets.cover, src: imgUrl(assets.cover), alt: t('coverAlt'), className: 'vlens-cover', fallbackClass: 'vlens-cover-fallback', iconSize: 20 })
-            : h('span', { className: 'vlens-cover-fallback', 'aria-hidden': 'true' }, icon('image', 20)),
+            ? h(CoverPreview, { key: assets.cover, src: imgUrl(assets.cover) })
+            : h('div', { className: 'vlens-frame' }, h('span', { className: 'vlens-cover-fallback', 'aria-hidden': 'true' }, icon(pureAudio ? 'music' : 'video', 26))),
           h('div', { className: 'vlens-media-body' },
-            h('h2', { className: 'vlens-media-title', title: info.title || '' }, info.title || t('untitled')),
             h('div', { className: 'vlens-media-meta' },
               h('span', { className: 'vlens-badge vlens-badge-brand' }, sourceLabel(source)),
-              author ? h('span', null, author) : null,
+              kindLabel ? h('span', null, kindLabel) : null,
               info.duration ? h('span', null, fmtDur(info.duration)) : null,
-              kindLabel ? h('span', { className: 'vlens-badge' }, kindLabel) : null,
             ),
-            note ? h('p', { className: 'vlens-note-line' }, icon('info', 13), h('span', null, note)) : null,
+            h('h2', { className: 'vlens-media-title', title: info.title || '', 'aria-live': 'polite' }, info.title || t('untitled')),
+            author ? h('p', { className: 'vlens-note-line' }, author) : null,
           ),
         )
       }
@@ -1759,15 +1995,14 @@ window.__ModuleLoader__.load({
         var blocks = []
         var videos = sel.videos, audios = sel.audios, covers = sel.covers, images = sel.images
         var avatar = info.assets && info.assets.avatar ? info.assets.avatar : ''
-        var ffmpegReady = !s.status || !s.status.ffmpeg || s.status.ffmpeg.ready !== false
 
         // 下载方式（沿用上一版本的权重：第一块先决定下载内容；默认视频模式再选画质）。
         if (sel.modes.length > 1) {
           var modeHint = ''
-          if (sel.mode === 'audio') modeHint = ffmpegReady ? t('modeAudioHint') : t('modeAudioFfmpegWarn') + ' ' + t('modeAudioHint')
+          if (sel.mode === 'audio') modeHint = t('modeAudioHint')
           else if (sel.mode === 'none') modeHint = t('modeNoneHint')
           blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
-            h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('downloadMode'))),
+            h('span', { className: 'vlens-sr' }, t('downloadMode')),
             h('div', { className: 'vlens-seg', role: 'radiogroup', 'aria-label': t('downloadMode') },
               sel.modes.map(function (m) {
                 return h('label', { key: m, className: 'vlens-seg-item' + (sel.mode === m ? ' is-on' : '') },
@@ -1775,7 +2010,7 @@ window.__ModuleLoader__.load({
                     type: 'radio', className: 'vlens-seg-radio', name: 'vlens-mode', value: m,
                     checked: sel.mode === m, onChange: function () { setPick({ mode: m }) },
                   }),
-                  h('span', { className: 'vlens-seg-btn' }, m === 'video' ? t('modeVideo') : (m === 'audio' ? t('modeAudio') : t('modeNone'))),
+                  h('span', { className: 'vlens-seg-btn' }, icon(m === 'video' ? 'video' : m === 'audio' ? 'music' : 'image', 16), m === 'video' ? t('modeVideo') : (m === 'audio' ? t('modeAudio') : t('modeNone'))),
                 )
               })),
             modeHint ? h('p', { className: 'vlens-hint' }, modeHint) : null,
@@ -1790,12 +2025,8 @@ window.__ModuleLoader__.load({
         // 画质：主卡按分辨率/档位分组；帧率与编码放在「高级选项」，默认自动（推荐）。
         if (sel.mode === 'video' && sel.groups && sel.groups.length) {
           var groups = sel.groups
-          var selectedIdx = 0
-          for (var gi = 0; gi < groups.length; gi++) {
-            if (sel.selectedGroup && String(groups[gi].key) === String(sel.selectedGroup.key)) { selectedIdx = gi; break }
-          }
-          var showAllQ = s.qualitiesExpanded || groups.length <= 6 || selectedIdx > 4
-          var shownG = showAllQ ? groups : groups.slice(0, 5)
+          var shownG = visibleQualities(groups, sel.selectedGroup, s.qualitiesExpanded)
+          var showAllQ = shownG.length === groups.length
           var chooseGroup = function (g) {
             var fp = s.pick.fps || 'auto'
             var cp = s.pick.codec || 'auto'
@@ -1836,17 +2067,16 @@ window.__ModuleLoader__.load({
             h('div', { className: 'vlens-block-head' },
               h('div', { className: 'vlens-block-titlewrap' },
                 h('span', { className: 'vlens-block-title' }, t('quality'), h('span', { className: 'vlens-count' }, t('qualityCount', { n: groups.length }))),
-                h('span', { className: 'vlens-hint-inline' }, t('qualityHint')),
               ),
               groups.length > 6 ? h('button', {
                 type: 'button', className: 'vlens-inline-link', 'aria-expanded': showAllQ ? 'true' : 'false',
                 onClick: function () { patch({ qualitiesExpanded: !s.qualitiesExpanded }) },
-              }, showAllQ ? t('lessQualities') : t('moreQualities', { n: groups.length - 5 })) : null,
+              }, showAllQ ? t('lessQualities') : t('moreQualities', { n: groups.length - shownG.length })) : null,
             ),
             h('div', { className: 'vlens-qgrid', role: 'radiogroup', 'aria-label': t('quality') },
-              shownG.map(function (g, i) {
+              shownG.map(function (g) {
                 var on = Boolean(sel.selectedGroup && String(sel.selectedGroup.key) === String(g.key))
-                var gv = (on && sel.selectedVariant) ? sel.selectedVariant : (g.variants[0] || {})
+                var gv = on ? sel.selectedVariant : pickVariant(g.variants, s.pick.fps, s.pick.codec)
                 var fullLabel = g.label || gv.groupLabel || gv.label || (gv.height ? gv.height + 'P' : t('videoLabel'))
                 var labelParts = String(fullLabel).split(' ')
                 var resText = labelParts[0]
@@ -1854,7 +2084,7 @@ window.__ModuleLoader__.load({
                 var metaParts = []
                 if (Number(gv.fps) > 0) metaParts.push(gv.fps + 'fps')
                 if (gv.codec) metaParts.push(gv.codec)
-                return h('label', { key: 'g' + i + '-' + String(g.key), className: 'vlens-qcard' + (on ? ' is-on' : '') },
+                return h('label', { key: 'g-' + String(g.key), className: 'vlens-qcard' + (on ? ' is-on' : '') },
                   h('input', { type: 'radio', className: 'vlens-radio', name: 'vlens-quality', checked: on, onChange: function () { chooseGroup(g) } }),
                   h('span', { className: 'vlens-qrow' },
                     h('span', { className: 'vlens-qname' },
@@ -1865,9 +2095,11 @@ window.__ModuleLoader__.load({
                   ),
                   h('span', { className: 'vlens-qmeta' },
                     metaParts.length ? h('span', { className: 'vlens-qcodec' }, metaParts.join(' · ')) : null,
-                    (i === 0 && groups.length > 1) ? h('span', { className: 'vlens-chip-tag' }, t('recommended')) : null,
+                    (g === groups[0] && groups.length > 1) ? h('span', { className: 'vlens-chip-tag' }, t('recommended')) : null,
                     g.variants.some(function (x) { return x.vip }) ? h('span', { className: 'vlens-chip-tag' }, t('vip')) : null,
                   ),
+                  gv.size > 0 ? h('span', { className: 'vlens-estimate', title: t('streamSize', { size: fmtSize(gv.size) }),
+                    'aria-label': t('streamSize', { size: fmtSize(gv.size) }) }, '≈ ' + fmtSize(gv.size)) : null,
                 )
               })),
             (function () {
@@ -1916,12 +2148,11 @@ window.__ModuleLoader__.load({
                 h('input', { type: 'checkbox', checked: Boolean(s.pick.extraAudio), onChange: function (e) { var on = e.target.checked; setPick(on ? { extraAudio: true } : { extraAudio: false, audioMp3: false }) } }),
                 h('span', null, t('extraAudio')),
               ) : null,
-              sel.mode === 'video' ? h('label', { className: 'vlens-check' + (s.pick.extraAudio ? '' : ' is-disabled') },
-                h('input', { type: 'checkbox', disabled: !s.pick.extraAudio, checked: Boolean(s.pick.audioMp3), onChange: function (e) { var on = e.target.checked; setPick(on ? { audioMp3: true, extraAudio: true } : { audioMp3: false }) } }),
+              sel.mode === 'video' && s.pick.extraAudio ? h('label', { className: 'vlens-check' },
+                h('input', { type: 'checkbox', checked: Boolean(s.pick.audioMp3), onChange: function (e) { setPick({ audioMp3: e.target.checked }) } }),
                 h('span', null, t('toMp3')),
               ) : null,
             ),
-            sel.mode === 'video' && !s.pick.extraAudio ? h('p', { className: 'vlens-hint' }, t('toMp3Hint')) : null,
           ))
         }
 
@@ -1985,30 +2216,34 @@ window.__ModuleLoader__.load({
         if (sel.pureAudio || (sel.mode === 'audio' && sel.hasVideo)) stepTitle = t('stepPickAudio')
         else if (!videos.length && images.length) stepTitle = t('stepPickImages')
         else if (sel.mode === 'none' && sel.hasVideo) stepTitle = t('stepPickExtras')
-        return h('section', { className: 'vlens-picker-section', 'aria-label': stepTitle },
-          h('div', { className: 'vlens-section-head', style: { marginTop: '16px' } },
-            h('span', { className: 'vlens-step', 'aria-hidden': 'true' }, '2'),
-            h('h2', { className: 'vlens-section-title' }, stepTitle),
-          ),
-          h('div', { className: 'vlens-card vlens-picker' }, blocks),
-        )
+        return h('section', { className: 'vlens-picker', 'aria-label': stepTitle }, blocks)
       }
 
       function renderActionBar(sel) {
         var noteEl = null
+        var notice = selectionNotice(sel, s.info.source, s.status)
+        var variant = sel.selectedVariant
+        var audio = sel.audios.find(function (a) { return a.id === sel.pick.audioId })
+        var details = sel.summary.slice()
+        if (audio && sel.mode === 'video') details.push(audio.label || t('audioTrack'))
+        else if (variant && variant.merge && !notice) details.push(t('tracks'))
         if (s.submitErr) noteEl = h('p', { className: 'vlens-action-note is-error', role: 'alert' }, s.submitErr)
-        else if (s.submitNote) noteEl = h('p', { className: 'vlens-action-note is-ok', role: 'status' }, s.submitNote)
+        else if (s.submitNote) noteEl = h('div', { className: 'vlens-action-note is-ok', role: 'status' }, s.submitNote, ' · ',
+          h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () {
+            patch({ activity: 'queue' }); document.getElementById('vlens-queue-tab')?.focus()
+          } }, t('jumpQueue')))
         var summary = sel.hasAny
-          ? h('span', { className: 'vlens-action-summary' }, h('strong', null, t('selectedPrefix') + '：'), sel.summary.join(' · '))
+          ? h('span', { className: 'vlens-action-summary', 'aria-live': 'polite' }, h('strong', null, t('selectedPrefix') + ' · '), details.join(' · '))
           : h('span', { className: 'vlens-action-summary' }, t('nothingSelected'))
         var btn = h('button', {
-          type: 'button', className: 'vlens-btn vlens-btn-primary', disabled: s.submitBusy || !sel.hasAny, onClick: doDownload,
+          type: 'button', className: 'vlens-btn vlens-btn-primary', disabled: s.submitBusy || !sel.hasAny || Boolean(notice && notice.blocked), onClick: doDownload,
         },
           s.submitBusy ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('submitting'))) : icon('download', 15),
           s.submitBusy ? null : h('span', null, t('download')),
         )
         return h('div', { className: 'vlens-actionbar' },
-          h('div', { className: 'vlens-action-info' }, summary, noteEl),
+          h('div', { className: 'vlens-action-info' }, summary,
+            notice ? h('p', { className: 'vlens-action-note is-warn', role: 'status' }, t(notice.key)) : null, noteEl),
           h('div', { className: 'vlens-action-buttons' }, btn),
         )
       }
@@ -2019,8 +2254,10 @@ window.__ModuleLoader__.load({
         var isRunning = j.status === 'running'
         var canceled = j.status === 'canceled'
         var expanded = Boolean(s.jobExpand && s.jobExpand[j.id])
-        var cancelling = Boolean(s.cancelling && s.cancelling[j.id])
-        var hasItemErr = stt.error > 0
+        var action = s.jobActions.get(j.id) || {}
+        var cancelling = action.busy === 'cancel'
+        var retrying = action.busy === 'retry'
+        var hasItemErr = stt.error > 0 || j.partial === true
         var tone = j.status === 'error' ? 'error' : (j.status === 'canceled' ? 'idle' : (isRunning ? 'running' : (hasItemErr ? 'warn' : 'success')))
         var statusLabel = j.status === 'error' ? t('jobError') : (j.status === 'canceled' ? t('jobCanceled') : (isRunning ? t('jobRunning') : (hasItemErr ? t('jobDonePartial') : t('jobDone'))))
         var statusIcon = isRunning ? h('span', { className: 'vlens-spinner' }) : (j.status === 'error' ? icon('alert', 13) : (j.status === 'canceled' ? icon('x', 13) : (hasItemErr ? icon('alert', 13) : icon('check', 13))))
@@ -2028,7 +2265,8 @@ window.__ModuleLoader__.load({
         var pctText = ''
         if (isRunning) {
           pctText = (stt.pct !== null ? stt.pct + '%' : t('itemWorking'))
-          if (stt.total > 0) pctText += ' · ' + t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
+          if (stt.bytes > 0) pctText += ' · ' + t('received', { size: fmtSize(stt.bytes) })
+          if (stt.total > 1) pctText += ' · ' + t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
           if (stt.working > 0 && items.some(function (it) { return it.status === 'muxing' })) pctText += ' · ' + t('itemMerging')
         } else if (!canceled && stt.total > 3) {
           pctText = t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
@@ -2051,6 +2289,10 @@ window.__ModuleLoader__.load({
           return h('div', { className: 'vlens-job-item' + (it.status === 'error' ? ' is-error' : ''), key: 'it' + idx },
             ic,
             h('span', { className: 'vlens-job-item-label', title: it.label || '' }, (it.label || it.kind || '…') + (txt ? ' · ' + txt : '')),
+            it.note ? h('span', { className: 'vlens-job-item-note' }, it.note) : null,
+            it.status === 'done' && it.file ? h('button', { type: 'button', className: 'vlens-inline-link',
+              disabled: s.opening === it.file, onClick: function () { openFile(it.file) } }, t('open')) : null,
+            it.file && s.openErrors[it.file] ? h('span', { className: 'vlens-row-error', role: 'alert' }, s.openErrors[it.file]) : null,
             it.status === 'error' && it.error && !(j.status === 'error' && items.length === 1) ? h('span', { className: 'vlens-job-item-error', title: it.error }, it.error) : null,
           )
         }) : []
@@ -2066,14 +2308,14 @@ window.__ModuleLoader__.load({
         if (!canceled && j.status !== 'error' && stt.error > 0) {
           for (var fi = 0; fi < items.length; fi++) if (items[fi].error) { firstItemErr = items[fi].error; break }
         }
-        var retryable = j.status === 'error' && s.lastSubmit && s.lastSubmit.jobId === j.id
+        var retryable = j.status === 'error' && s.retryPayloads.has(j.id)
         var actions = []
-        if (retryable) actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: retryJob }, icon('refresh', 13), h('span', null, t('retryJob'))))
+        if (retryable) actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: retrying, onClick: function () { runJobAction(j.id, 'retry') } }, icon('refresh', 13), h('span', null, retrying ? t('retrying') : t('retryJob'))))
         return h('article', { className: 'vlens-job', key: j.id },
           h('div', { className: 'vlens-job-top' },
             h('span', { className: 'vlens-job-title', title: title }, title),
             h('span', { className: 'vlens-status is-' + tone, 'aria-live': 'polite' }, statusIcon, h('span', null, statusLabel)),
-            isRunning ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: cancelling, onClick: function () { cancelJob(j.id) } }, cancelling ? t('canceling') : t('cancel')) : null,
+            isRunning ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: cancelling, onClick: function () { runJobAction(j.id, 'cancel') } }, cancelling ? t('canceling') : t('cancel')) : null,
           ),
           bar,
           pctText ? h('div', { className: 'vlens-job-meta' }, h('span', null, pctText)) : null,
@@ -2081,6 +2323,8 @@ window.__ModuleLoader__.load({
           errText ? h('div', { className: 'vlens-job-error', title: errText }, errText) : null,
           firstItemErr ? h('div', { className: 'vlens-job-error', title: firstItemErr }, t('itemsFailed', { n: stt.error }) + '：' + firstItemErr) : null,
           itemsToggle,
+          action.error ? h('div', { className: 'vlens-job-error', role: 'alert' }, action.error) : null,
+          action.note ? h('div', { className: 'vlens-action-note is-ok', role: 'status' }, action.note) : null,
           actions.length ? h('div', { className: 'vlens-job-actions' }, actions) : null,
         )
       }
@@ -2091,8 +2335,6 @@ window.__ModuleLoader__.load({
           if (ra !== rb) return rb - ra
           return (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0)
         })
-        var runningCount = 0
-        for (var i = 0; i < jobs.length; i++) if (jobs[i].status === 'running') runningCount += 1
         var body
         if (!s.jobsLoaded && !s.jobsErr) {
           body = h('div', null,
@@ -2106,21 +2348,11 @@ window.__ModuleLoader__.load({
               h('div', { className: 'vlens-alert-msg' }, s.jobsErr),
               h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadJobs }, t('retry')))))
         } else if (jobs.length === 0) {
-          body = h('div', { className: 'vlens-empty' },
-            h('span', { className: 'vlens-empty-icon' }, icon('download', 18)),
-            h('p', { className: 'vlens-empty-title' }, t('queueEmptyTitle')),
-            h('p', { className: 'vlens-empty-desc' }, t('queueEmptyDesc')))
+          body = emptyFrame('queue')
         } else {
           body = h('div', { className: 'vlens-queue-list' }, jobs.map(renderJob))
         }
-        return h('section', { className: 'vlens-card vlens-panel-card', 'aria-labelledby': 'vlens-queue-title' },
-          h('div', { className: 'vlens-card-head' },
-            h('div', { className: 'vlens-card-title-row' },
-              h('h2', { id: 'vlens-queue-title', className: 'vlens-card-title' }, t('downloadQueue')),
-              runningCount > 0 ? h('span', { className: 'vlens-count' }, t('queueRunningCount', { n: runningCount })) : null,
-            ),
-            h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', onClick: loadJobs, 'aria-label': t('refresh') }, icon('refresh', 13)),
-          ),
+        return h('section', { 'aria-labelledby': 'vlens-queue-tab' },
           s.queueErr ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.queueErr)) : null,
           s.jobsErr && jobs.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.jobsErr)) : null,
           body,
@@ -2128,21 +2360,19 @@ window.__ModuleLoader__.load({
       }
 
       function renderHistory() {
-        var items = s.history || []
+        var items = filterHistory(s.history, s.historyFilter)
         var shown = items.slice(0, s.historyShown || 60)
         var remaining = items.length - shown.length
         var groups = historyGroups(shown)
-        var saveDir = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
         var loading = s.historyLoading && !s.historyLoaded
-        var head = h('div', { className: 'vlens-card-head' },
-          h('div', { className: 'vlens-card-title-row' },
-            h('h2', { id: 'vlens-history-title', className: 'vlens-card-title' }, t('history')),
-            items.length ? h('span', { className: 'vlens-count' }, t('historyCount', { n: items.length })) : null,
-          ),
-          h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: s.historyLoading, onClick: loadHistory },
-            s.historyLoading ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('loading'))) : icon('refresh', 13),
-            s.historyLoading ? null : h('span', null, t('refresh'))),
-        )
+        var filter = s.history.length || s.historyFilter ? h('div', { className: 'vlens-input-wrap vlens-search' },
+          h('span', { className: 'vlens-input-icon' }, icon('search', 16)),
+          h('input', { type: 'text', id: 'vlens-filter', className: 'vlens-input', autoComplete: 'off',
+            'aria-label': t('findFile'), placeholder: t('findFile'), value: s.historyFilter,
+            onChange: function (e) { patch({ historyFilter: e.target.value, historyShown: 60 }) },
+            onKeyDown: function (e) { if (e.key === 'Escape') patch({ historyFilter: '' }) } }),
+          s.historyFilter ? h('button', { type: 'button', className: 'vlens-input-clear', 'aria-label': t('clearFilter'),
+            onClick: function () { patch({ historyFilter: '' }); document.getElementById('vlens-filter')?.focus() } }, icon('x', 15)) : null) : null
         var body
         if (loading) {
           body = h('div', null,
@@ -2157,10 +2387,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'vlens-alert-msg' }, s.historyErr),
               h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadHistory }, t('retry')))))
         } else if (items.length === 0) {
-          body = h('div', { className: 'vlens-empty' },
-            h('span', { className: 'vlens-empty-icon' }, icon('folder', 18)),
-            h('p', { className: 'vlens-empty-title' }, t('historyEmptyTitle')),
-            h('p', { className: 'vlens-empty-desc' }, t('historyEmptyDesc')))
+          body = s.historyFilter ? h('div', { className: 'vlens-empty', role: 'status' }, t('noResults')) : emptyFrame('history')
         } else {
           var groupsEl = groups.map(function (g) {
             return h('div', { key: g.key },
@@ -2178,13 +2405,14 @@ window.__ModuleLoader__.load({
                 var openErr = s.openErrors && s.openErrors[f.path] ? s.openErrors[f.path] : ''
                 return h('div', { key: f.path },
                   h('div', { className: 'vlens-file-row' },
-                    h('span', { className: 'vlens-file-icon', 'aria-hidden': 'true' }, icon(ic, 15)),
+                    h('span', { className: 'vlens-file-icon is-' + kind, 'aria-hidden': 'true' }, icon(ic, 19)),
                     h('div', { className: 'vlens-file-main' },
                       h('span', { className: 'vlens-file-name', title: f.path }, f.name || f.rel || ''),
                       h('span', { className: 'vlens-file-meta', title: f.path }, metaParts.join(' · ')),
                     ),
-                    h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.opening === f.path, onClick: function () { openFile(f.path) } },
-                      s.opening === f.path ? t('opening') : t('open')),
+                    h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-locate', title: t('open'),
+                      'aria-label': t('open') + ' · ' + f.name, disabled: s.opening === f.path, onClick: function () { openFile(f.path) } },
+                      s.opening === f.path ? h('span', { className: 'vlens-spinner' }) : icon('folder', 17), h('span', null, t('open'))),
                   ),
                   openErr ? h('div', { className: 'vlens-row-error', role: 'alert' }, openErr) : null,
                 )
@@ -2199,6 +2427,13 @@ window.__ModuleLoader__.load({
                 onClick: function () { patch({ historyShown: (s.historyShown || 60) + 60 }) },
               }, t('showMoreHistory', { n: remaining }))) : null)
         }
+        return h('section', { 'aria-labelledby': 'vlens-history-tab' }, filter,
+          s.historyErr && items.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.historyErr)) : null,
+          body)
+      }
+
+      function renderDestination() {
+        var saveDir = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
         var saveDirBar = null
         if (saveDir || s.settings || s.settingsLoadErr) {
           if (s.saveDirEditing) {
@@ -2216,7 +2451,7 @@ window.__ModuleLoader__.load({
                       else if (e.key === 'Escape' && !s.saveDirSaving) closeSaveDirEditor()
                     },
                   }),
-                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-primary', disabled: s.saveDirSaving, onClick: saveHistoryDir }, s.saveDirSaving ? t('saving') : t('save')),
+                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-primary', disabled: settingsBusy, onClick: function () { saveHistoryDir() } }, s.saveDirSaving ? t('saving') : t('save')),
                   h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.saveDirSaving, onClick: closeSaveDirEditor }, t('cancel')),
                 ),
                 h('p', { className: 'vlens-history-save-hint', id: 'vlens-history-save-hint' }, t('saveDirHint')),
@@ -2226,20 +2461,35 @@ window.__ModuleLoader__.load({
           } else {
             saveDirBar = h('div', { className: 'vlens-history-save' },
               h('div', { className: 'vlens-history-save-row' },
-                h('span', { className: 'vlens-history-save-icon', 'aria-hidden': 'true' }, icon('folder', 15)),
-                h('span', { className: 'vlens-history-save-text', title: saveDir || '' }, saveDir || t('saveDirNotSet')),
+                h('span', { className: 'vlens-history-save-icon', title: t('folderShared') }, icon('folder', 17), t('saveDir')),
+                h('span', { className: 'vlens-history-save-text', title: saveDir + ' · ' + t('folderShared') }, saveDir || t('saveDirNotSet')),
                 s.saveDirSaved ? h('span', { className: 'vlens-history-save-ok', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null,
-                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', 'aria-label': t('changeSaveDirLabel'), title: t('changeSaveDirLabel'), disabled: s.saveDirPicking || s.saveDirSaving, onClick: pickSaveDir }, s.saveDirPicking ? h('span', { className: 'vlens-spinner' }) : icon('folder', 14), h('span', null, s.saveDirPicking ? t('pickingFolder') : t('changeSaveDir'))),
+                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', 'aria-label': t('changeSaveDirLabel'), title: t('changeSaveDirLabel'), disabled: settingsBusy, onClick: pickSaveDir }, s.saveDirPicking ? h('span', { className: 'vlens-spinner' }) : null, h('span', null, s.saveDirPicking ? t('pickingFolder') : t('changeSaveDir'))),
+                !s.info ? h('span', { className: 'vlens-sub' }, t('subtitle')) : null,
               ),
             )
           }
         }
-        return h('section', { className: 'vlens-card vlens-panel-card', 'aria-labelledby': 'vlens-history-title' },
-          head,
-          s.historyErr && items.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.historyErr)) : null,
-          body,
-          saveDirBar,
-        )
+        return saveDirBar
+      }
+
+      function renderActivity() {
+        var running = s.jobs.filter(function (j) { return j.status === 'running' }).length
+        var history = s.activity ? s.activity === 'history' : !s.jobs.length && !s.jobsErr && s.history.length > 0
+        function switcher(key, glyph, label, n, selected) {
+          return h('button', { type: 'button', id: 'vlens-' + key + '-tab', className: 'vlens-switch', 'aria-pressed': selected,
+            onClick: function () { patch({ activity: key }) } }, icon(glyph, 17), label,
+            n > 0 ? h('span', { className: 'vlens-number' + (key === 'queue' && running ? ' is-live' : ''),
+              title: key === 'history' ? t('historyCount', {n:n}) : running ? t('queueRunningCount', {n:n}) : undefined }, n) : null)
+        }
+        return h('aside', { className: 'vlens-side vlens-card', 'aria-label': t('activity') },
+          h('div', { className: 'vlens-panel-head', role: 'group', 'aria-label': t('activity') },
+            switcher('queue', 'queue', t('downloadQueue'), running || s.jobs.length, !history),
+            switcher('history', 'folder', t('history'), s.history.length, history),
+            h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-reload', title: t('refresh'),
+              disabled: history && s.historyLoading, onClick: history ? loadHistory : loadJobs, 'aria-label': t('refresh') },
+              history && s.historyLoading ? h('span', { className: 'vlens-spinner' }) : icon('refresh', 16))),
+          history ? renderHistory() : renderQueue())
       }
 
       // ===================================================================
@@ -2251,14 +2501,12 @@ window.__ModuleLoader__.load({
       var infoSection = null
       if (s.phase === 'error') infoSection = renderParseError()
       else if (s.phase === 'parsing') infoSection = renderParsing()
-      else if (info) infoSection = h('div', null, renderMedia(info, assets), renderPicker(info, sel))
+      else if (info) infoSection = h('div', { className: 'vlens-sheet vlens-card' }, renderMedia(info, assets), renderPicker(info, sel))
 
-      var urlSection = h('section', { className: 'vlens-card vlens-urlcard vlens-url-section', 'aria-label': t('stepParse') },
-        h('div', { className: 'vlens-section-head' },
-          h('span', { className: 'vlens-step', 'aria-hidden': 'true' }, '1'),
-          h('h2', { className: 'vlens-section-title' }, t('stepParse')),
-        ),
-        h('label', { className: 'vlens-field-label', htmlFor: 'vlens-url' }, t('urlLabel')),
+      var urlSection = h('header', { className: 'vlens-hero' + (info ? ' is-compact' : ''), 'aria-label': t('stepParse') },
+        signature, viewButton,
+        h('div', { className: 'vlens-intro' }, h('h1', { className: 'vlens-title' }, t('title'))),
+        h('label', { className: 'vlens-sr', htmlFor: 'vlens-url' }, t('urlLabel')),
         h('div', { className: 'vlens-inline' },
           h('div', { className: 'vlens-input-wrap' },
             h('span', { className: 'vlens-input-icon' }, icon('link', 16)),
@@ -2269,7 +2517,7 @@ window.__ModuleLoader__.load({
               onChange: function (e) {
                 var v = e.target.value
                 if (v === s.url) return
-                patch({ url: v, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '', lastSubmit: null })
+                patch({ url: v, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
               },
               onPaste: function (e) {
                 var text = ''
@@ -2277,15 +2525,18 @@ window.__ModuleLoader__.load({
                 var pastedUrl = extractUrl(text)
                 if (pastedUrl && pastedUrl !== String(text || '').trim()) {
                   e.preventDefault()
-                  patch({ url: pastedUrl, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '', lastSubmit: null })
+                  patch({ url: pastedUrl, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
                 }
               },
-              onKeyDown: function (e) { if (e.key === 'Enter' && s.phase !== 'parsing' && String(s.url || '').trim()) doProbe() },
+              onKeyDown: function (e) {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return
+                if (s.phase !== 'parsing' && String(s.url || '').trim()) { e.preventDefault(); doProbe() }
+              },
             }),
             s.url && s.phase !== 'parsing' ? h('button', {
               type: 'button', className: 'vlens-input-clear', 'aria-label': t('clearUrl'), title: t('clearUrl'),
               onClick: function () {
-                patch({ url: '', info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '', lastSubmit: null })
+                patch({ url: '', info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
                 setTimeout(function () { var el = document.getElementById('vlens-url'); if (el) el.focus() }, 0)
               },
             }, icon('x', 14)) : null,
@@ -2295,29 +2546,18 @@ window.__ModuleLoader__.load({
             disabled: s.phase === 'parsing' || !String(s.url || '').trim(), onClick: doProbe,
           }, s.phase === 'parsing'
             ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('parsing')))
-            : t('parse')),
+            : h('span', { className: 'vlens-parse-text' }, t('parse'), icon('arrow', 17))),
         ),
-        h('p', { className: 'vlens-hint', id: 'vlens-url-hint' }, t('urlHint')),
+        h('p', { className: 'vlens-sr', id: 'vlens-url-hint' }, t('urlHint')),
       )
 
-      var leftCol = h('div', { className: 'vlens-col vlens-main-col' },
-        urlSection,
-        infoSection,
-        s.phase === 'idle' && !info ? renderGuide() : null,
-        info && sel ? renderActionBar(sel) : null,
-      )
-      var sideCol = h('aside', { className: 'vlens-col vlens-side', 'aria-label': t('downloadQueue') },
-        renderQueue(),
-        renderHistory(),
-      )
-      var mainBody = h('div', { className: 'vlens-body' },
-        h('div', { className: 'vlens-grid' }, leftCol, sideCol),
-      )
-      return h('div', { className: 'vlens-root' },
-        h('style', null, CSS),
-        head,
-        isSettings ? renderSettings() : mainBody,
-      )
+      var mainBody = h('div', { key: 'studio', className: 'vlens-body' },
+        h('div', { className: 'vlens-studio' }, urlSection,
+          !info ? infoSection : null, renderDestination(),
+          h('div', { className: 'vlens-grid' + (info ? ' is-ready' : '') },
+            info ? h('div', { className: 'vlens-main-col' }, infoSection, renderActionBar(sel)) : null,
+            renderActivity())))
+      return h('div', { className: 'vlens-root' }, h('style', null, CSS), isSettings ? renderSettings() : mainBody)
     }
 
     // =====================================================================

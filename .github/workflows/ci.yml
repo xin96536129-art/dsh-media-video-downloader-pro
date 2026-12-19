@@ -6,7 +6,10 @@ on:
 
 jobs:
   offline-tests:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,23 +19,18 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Source self-check
-        run: node scripts/selfcheck.mjs
-      - name: Client loader smoke
-        run: node test/client-harness.mjs
-      - name: Client source guards (52)
-        run: node test/client-source.mjs
-      - name: Offline regression (105)
-        run: node test/regression.mjs
-      - name: Douyin quality helpers (13)
-        run: node test/douyin-quality.mjs
-      - name: Quality model (39)
-        run: node test/quality.mjs
-      - name: Native engine selection integration (13)
-        run: node test/engine-selection.mjs
-      - name: Privacy audit self-test (4)
-        run: node test/privacy.mjs
-      - name: Tool registration smoke
-        run: node test/harness.mjs
-      - name: API registration smoke
-        run: node test/api-harness.mjs
+      - name: Structure checks and offline tests
+        run: node scripts/selfcheck.mjs --tests
+      - name: Check the archive even with a pre-existing Python cache
+        shell: bash
+        run: |
+          set -eu
+          stage=$(mktemp -d)
+          mkdir -p vendor/yt_dlp/extractor/__pycache__
+          echo fixture > vendor/yt_dlp/extractor/__pycache__/fixture.cpython-312.pyc
+          archive=$(npm pack --silent --ignore-scripts --offline --pack-destination "$stage")
+          tar -xzf "$stage/$archive" -C "$stage"
+          cd "$stage/package"
+          node scripts/selfcheck.mjs
+          node --input-type=module -e "await import('./lib/index.js')"
+          python -B -S -c "import sys; sys.path.insert(0, 'vendor'); import yt_dlp.version"
