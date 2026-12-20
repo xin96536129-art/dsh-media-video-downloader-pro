@@ -1,12 +1,18 @@
 {
     "name": "dsh-media-video-downloader-pro",
     "version": "2.1.0",
-    "description": "视频理解与下载：B站、抖音、小红书原生解析，yt-dlp 与浏览器兜底。会话中按时间段抽帧、拼图和放大；侧栏预览封面、选择画质与素材、跟踪任务和查找文件。",
+    "description": "视频下载器pro（Video Downloader Pro）：支持 B站视频下载、抖音和小红书视频解析、图集下载、音频提取与封面保存。按时间段抽帧，帮助 AI 看懂视频画面。支持 yt-dlp。",
     "keywords": [
         "dsh",
         "dsh-plugin",
         "deepseek-harness",
         "video",
+        "video-downloader",
+        "视频下载器",
+        "视频解析",
+        "视频抽帧",
+        "图集下载",
+        "音频提取",
         "video-understanding",
         "bilibili",
         "douyin",
@@ -24,6 +30,7 @@
         ".": "./lib/index.js",
         "./cordis.patch.yml": "./cordis.patch.yml",
         "./package.json": "./package.json",
+        "./locale/*.json": "./locale/*.json",
         "./client": "./client.js"
     },
     "files": [
@@ -33,6 +40,7 @@
         "lib/courtyard-wide.webp",
         "client.js",
         "cordis.patch.yml",
+        "locale/*.json",
         "README.md",
         "README.en.md",
         "CHANGELOG.md",

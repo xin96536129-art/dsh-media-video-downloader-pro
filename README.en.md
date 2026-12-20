@@ -1,6 +1,8 @@
-# dsh-media-video-downloader-pro (Video Download)
+# Video Downloader Pro
 
-A DeepSeek Harness (DSH) plugin for **understanding and downloading videos / image posts**.
+**视频下载器pro** is a video downloader and visual analysis plugin for DeepSeek Harness. Save videos, image galleries and covers from Bilibili, Douyin, Xiaohongshu and other sites via yt-dlp, or ask the AI to inspect a specific time range.
+
+The package ID remains `dsh-media-video-downloader-pro` and the sidebar still says **Video Download**. The new display name is in the source tree. Existing release archives are unchanged; no reinstall or settings migration is needed.
 
 - Chat tool `video_lens`: **understand first, then decide whether to download** — sample frames into timestamped contact sheets (videos) or download original images into numbered sheets (image posts), then let the model read them with `read_image`.
 - In the **Video Download** panel, inspect a link, preview the cover and choose what to save. Inspection never starts a download. The destination folder below the link is shared by **all sessions and projects**.

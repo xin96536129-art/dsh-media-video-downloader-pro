@@ -1,4 +1,4 @@
-# Video Lens 开发约定
+# 视频下载器pro 开发约定
 
 这是零运行时 npm 依赖的 DSH 插件。使用 Node 22+；`lib/index.js` 连接 `video_lens` 工具和 `/api/video-lens` 路由，`client.js` 是宿主加载的 React 模块。改用户可见行为时同步中英文说明。不要把供应商代码当作本插件的业务层修改。
 

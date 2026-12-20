@@ -101,6 +101,8 @@ try {
 
   await test('工具 schema 与参数契约', async () => {
     eq(toolDef.name, 'video_lens', '工具名')
+    eq(toolDef.presentCall({ action: 'probe' }).title, '视频下载器pro · 解析', '工具卡片标题')
+    ok(toolDef.description.startsWith('视频下载器pro：'), '工具描述使用产品名')
     const p = toolDef.parameters.properties
     for (const k of ['preset', 'mode', 'cover', 'audioId', 'startSec', 'endSec', 'maxFrames', 'jobId']) ok(k in p, `PARAMETERS 应包含 ${k}`)
     ok(!('keep' in p), '未接入的 keep 参数已移除')

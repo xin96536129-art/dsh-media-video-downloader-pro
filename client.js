@@ -35,6 +35,8 @@ window.__ModuleLoader__.load({
 
     var T = {
       title: '视频下载',
+      productName: '视频下载器pro',
+      mediaTypes: '视频 · 图集 · 音频',
       subtitle: '哔哩哔哩、抖音、小红书、YouTube 等',
       preview: '预览封面', closePreview: '关闭预览',
       findFile: '按文件名或格式筛选', clearFilter: '清空筛选', noResults: '没有匹配的文件',
@@ -242,6 +244,8 @@ window.__ModuleLoader__.load({
 
     var T_EN = {
       title: 'Video Download',
+      productName: 'Video Downloader Pro',
+      mediaTypes: 'Video · Images · Audio',
       subtitle: 'Bilibili, Douyin, Xiaohongshu, YouTube and more',
       preview: 'Preview cover', closePreview: 'Close preview',
       findFile: 'Filter by name or format', clearFilter: 'Clear filter', noResults: 'No matching files',
@@ -902,8 +906,8 @@ window.__ModuleLoader__.load({
 @container vlens (min-width:770px) {
   .vlens-hero:not(.is-compact)::before { --vlens-film:url('/api/video-lens/courtyard-wide.webp'); background-position:center,94% 80%; }
 }
-.vlens-wordmark { grid-area:mark; display:inline-flex; align-items:center; gap:11px; text-transform:uppercase; font:600 13px/1.3 var(--vlens-serif); letter-spacing:.25em; white-space:nowrap; }
-.vlens-hero:not(.is-compact) .vlens-wordmark { margin-left:calc(var(--inset) + 2px); opacity:.85; font-size:clamp(12px,1.26cqw,16px); }
+.vlens-wordmark { grid-area:mark; display:inline-flex; align-items:center; gap:11px; min-width:0; font:600 13px/1.3 var(--vlens-serif); letter-spacing:.075em; text-wrap:balance; }
+.vlens-hero:not(.is-compact) .vlens-wordmark { margin-inline:var(--inset); opacity:.85; font-size:clamp(12px,1.26cqw,16px); letter-spacing:.18em; }
 .vlens-hero:not(.is-compact) .vlens-wordmark .vlens-ico { display:none; }
 .vlens-intro { grid-area:title; margin:10px var(--inset) clamp(27px,3.4cqw,44px); }
 .vlens-hero .vlens-title { color:inherit; font:600 clamp(38px,4.5cqw,58px)/1.18 var(--vlens-serif); letter-spacing:.065em; margin:0; text-wrap:balance; }
@@ -1201,7 +1205,7 @@ window.__ModuleLoader__.load({
   .vlens-hero { --inset:22px; min-height:clamp(305px,89cqw,375px); }
   .vlens-hero::before { background-position:center,80% 67%; border-radius:14px; }
   .vlens-hero.is-compact { grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; grid-template-areas:'mark toggle' 'command command'; padding:12px 14px 15px; gap:9px; }
-  .vlens-hero.is-compact .vlens-wordmark { font-size:12px; gap:7px; letter-spacing:.19em; }
+  .vlens-hero.is-compact .vlens-wordmark { font-size:12px; gap:7px; }
   .vlens-hero .vlens-view-toggle { width:40px; min-height:40px; padding:0; }
   .vlens-hero .vlens-view-toggle span, .vlens-parse-text svg { display:none; }
   .vlens-hero .vlens-inline { margin-top:14px; padding:4px; gap:2px; border-radius:12px; }
@@ -1726,7 +1730,8 @@ window.__ModuleLoader__.load({
           setView(isSettings ? 'main' : 'settings')
         },
       }, icon(isSettings ? 'arrowLeft' : 'sliders', 17), h('span', null, isSettings ? t('backToDownload') : t('settings')))
-      var signature = h('span', { className: 'vlens-wordmark', lang: 'en' }, icon('iris', 24), 'Video Lens')
+      var signature = h('span', { className: 'vlens-wordmark' }, icon('iris', 24),
+        isSettings || source.state.info ? t('productName') : t('mediaTypes'))
       var body = isSettings ? renderSettings(settings, signature, viewButton)
         : renderStudio(source, settings, queue, files, signature, viewButton)
       return h('div', { className: 'vlens-root' }, h('style', null, CSS), body)
@@ -2525,7 +2530,7 @@ window.__ModuleLoader__.load({
 
       var urlSection = h('header', { className: 'vlens-hero' + (info ? ' is-compact' : ''), 'aria-label': t('stepParse') },
         signature, viewButton,
-        h('div', { className: 'vlens-intro' }, h('h1', { className: 'vlens-title' }, t('title'))),
+        h('div', { className: 'vlens-intro' }, h('h1', { className: 'vlens-title' }, t('productName'))),
         h('label', { className: 'vlens-sr', htmlFor: 'vlens-url' }, t('urlLabel')),
         h('div', { className: 'vlens-inline' },
           h('div', { className: 'vlens-input-wrap' },

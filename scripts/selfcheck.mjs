@@ -46,7 +46,7 @@ for (const rel of [
   'lib/http/index.mjs', 'lib/http/admission.mjs', 'lib/http/operations.mjs', 'lib/http/files.mjs', 'lib/http/login.mjs',
   'lib/engines/native-transfer.mjs', 'lib/engines/ytdlp-transfer.mjs', 'vendor/yt_dlp/__main__.py',
   'lib/courtyard.webp', 'lib/courtyard-wide.webp',
-  'cordis.patch.yml', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE',
+  'cordis.patch.yml', 'locale/zh.json', 'locale/en.json', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE',
   'vendor',
 ]) ok(existsSync(resolve(root, rel)), '存在 ' + rel)
 
@@ -61,6 +61,12 @@ ok(Boolean(pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch
 ok(pkg.engines?.dsh === '>=0.3.0-rc.2' && !pkg.dsh?.engines, '顶层 engines.dsh 声明已验证的路由准入版本：' + pkg.engines?.dsh)
 ok(Boolean(pkg.dsh && pkg.dsh.client), 'dsh.client 已声明')
 const ships = pattern => Array.isArray(pkg.files) && pkg.files.includes(pattern)
+ok(ships('locale/*.json') && pkg.exports?.['./locale/*.json'] === './locale/*.json', '打包并导出插件管理显示名称')
+for (const [locale, title] of [['zh', '视频下载器pro'], ['en', 'Video Downloader Pro']]) {
+  let meta
+  try { meta = JSON.parse(read(`locale/${locale}.json`)).meta } catch { /* reported below */ }
+  ok(meta?.title === title && typeof meta.description === 'string' && meta.description.trim(), `${locale} 插件标题与说明`)
+}
 ok(['lib/**/*.js', 'lib/**/*.mjs', 'lib/courtyard.webp', 'lib/courtyard-wide.webp', 'client.js', 'cordis.patch.yml'].every(ships), '明确包含插件模块、插画和面板入口')
 ok(ships('vendor/yt_dlp/**/*.py') && ships('!**/__pycache__/**') && ships('!**/*.py[co]') && !ships('vendor'), '只分发必要的供应商文件，不打包 Python 字节码缓存')
 ok(Array.isArray(pkg.files) && pkg.files.includes('README.md') && pkg.files.includes('README.en.md') && pkg.files.includes('CHANGELOG.md') && pkg.files.includes('LICENSE'), 'files 包含 README / 英文 README / CHANGELOG / LICENSE')

@@ -1,6 +1,10 @@
-# Changelog
+# 视频下载器pro · Video Downloader Pro — Changelog
 
 All notable changes to `dsh-media-video-downloader-pro` are documented here. Versions follow SemVer.
+
+## Unreleased
+
+- Use 视频下载器pro (Video Downloader Pro) for the plugin manager, panel and chat cards. Keep the sidebar label, package ID, `video_lens` tool, API routes and storage paths unchanged. Existing release archives have not been rebuilt.
 
 ## 2.1.0 - 2026-12-20
 
