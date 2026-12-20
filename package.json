@@ -1,6 +1,6 @@
 {
     "name": "dsh-media-video-downloader-pro",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "视频理解与下载：B站、抖音、小红书原生解析，yt-dlp 与浏览器兜底。会话中按时间段抽帧、拼图和放大；侧栏预览封面、选择画质与素材、跟踪任务和查找文件。",
     "keywords": [
         "dsh",
@@ -49,9 +49,6 @@
         "bundle": {
             "patch": "./cordis.patch.yml"
         },
-        "engines": {
-            "dsh": ">=0.2.0-rc.2"
-        },
         "client": {
             "platform": "web",
             "immediately": true,
@@ -61,7 +58,8 @@
         }
     },
     "engines": {
-        "node": ">=22"
+        "node": ">=22",
+        "dsh": ">=0.3.0-rc.2"
     },
     "license": "MIT",
     "author": "xin96536129-art",

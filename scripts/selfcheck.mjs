@@ -41,6 +41,9 @@ for (const rel of [
   'package.json', 'lib/index.js', 'lib/folder-picker.mjs', 'lib/engines/acquire.mjs',
   'lib/engines/quality.mjs', 'lib/engines/media-meta.mjs', 'client.js',
   'lib/jobs.mjs', 'lib/storage.mjs', 'lib/protocol.mjs', 'lib/settings.mjs', 'lib/sheets.mjs', 'lib/media.mjs',
+  'lib/runtime.mjs', 'lib/tool.mjs', 'lib/probe.mjs', 'lib/panel-info.mjs', 'lib/downloads.mjs', 'lib/download-plan.mjs',
+  'lib/media-access.mjs', 'lib/engines/ffmpeg.mjs',
+  'lib/http/index.mjs', 'lib/http/admission.mjs', 'lib/http/operations.mjs', 'lib/http/files.mjs', 'lib/http/login.mjs',
   'lib/engines/native-transfer.mjs', 'lib/engines/ytdlp-transfer.mjs', 'vendor/yt_dlp/__main__.py',
   'lib/courtyard.webp', 'lib/courtyard-wide.webp',
   'cordis.patch.yml', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE',
@@ -55,7 +58,7 @@ ok(pkg.type === 'module', 'type = module')
 ok(pkg.main === './lib/index.js', 'main = ./lib/index.js')
 ok(pkg.license === 'MIT', 'license = MIT')
 ok(Boolean(pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch.yml'), 'dsh.bundle.patch 指向 cordis.patch.yml')
-ok(Boolean(pkg.dsh && pkg.dsh.engines && /^[><=~^0-9A-Za-z. -]+$/.test(String(pkg.dsh.engines.dsh || ''))), 'dsh.engines.dsh 兼容范围：' + (pkg.dsh && pkg.dsh.engines && pkg.dsh.engines.dsh))
+ok(pkg.engines?.dsh === '>=0.3.0-rc.2' && !pkg.dsh?.engines, '顶层 engines.dsh 声明已验证的路由准入版本：' + pkg.engines?.dsh)
 ok(Boolean(pkg.dsh && pkg.dsh.client), 'dsh.client 已声明')
 const ships = pattern => Array.isArray(pkg.files) && pkg.files.includes(pattern)
 ok(['lib/**/*.js', 'lib/**/*.mjs', 'lib/courtyard.webp', 'lib/courtyard-wide.webp', 'client.js', 'cordis.patch.yml'].every(ships), '明确包含插件模块、插画和面板入口')
@@ -85,10 +88,10 @@ ok(client.includes('__ModuleLoader__.load') && client.includes("require('react')
 ok(!/#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/.test(client), 'client.js 无硬编码颜色字面量')
 ok(client.includes("post('/folder-picker'") && client.includes("post('/settings'"), 'client.js 使用原生文件夹选择器并回写 /settings')
 
-let index = ''
-try { index = read('lib/index.js') } catch { /* ignore */ }
-ok(index.includes("route === '/folder-picker'") && index.includes('pickFolder'), 'lib/index.js 暴露 POST /folder-picker')
-ok(index.includes('/["\\r\\n\\0]/.test(abs)') && index.includes('路径包含不支持的字符'), '/open 有引号/换行路径防护')
+let files = ''
+try { files = read('lib/http/files.mjs') } catch { /* ignore */ }
+ok(files.includes("'/folder-picker': { post:") && files.includes('pickFolder'), '面板暴露 POST /folder-picker')
+ok(files.includes('/["\\r\\n\\0]/.test(abs)') && files.includes('路径包含不支持的字符'), '/open 有引号/换行路径防护')
 
 console.log(`\n结构自检：通过 ${passed} 项，失败 ${failed} 项`)
 

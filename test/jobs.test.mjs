@@ -11,6 +11,7 @@ process.env.VLENS_WORK_DIR = join(root, 'work')
 process.env.VLENS_NO_AUTOPRUNE = '1'
 const { getJob, createJob, publicJob, listJobs, cancelJob, cancelAllJobs, settleJob, failJob } = await import('../lib/jobs.mjs')
 const bili = await import('../lib/engines/bili.mjs')
+const { streamResponseToFile } = await import('../lib/engines/stream.mjs')
 const { startDouyinDownload } = await import('../lib/engines/douyin.mjs')
 const { startXhsDownload, extractVideos } = await import('../lib/engines/xhs.mjs')
 const originalFetch = globalThis.fetch
@@ -51,6 +52,7 @@ test('取消优先于成功；重复取消不抛错，不抹掉已保存项目',
   const job = createJob('cancel', root, controller)
   job.items.push({ status: 'done', file: 'ok.mp4' }, { status: 'muxing' })
   const other = createJob('dispose', root, new AbortController())
+  other.items.push({ status: 'done', file: 'ready.mp4' })
   assert.equal(cancelJob(job.id), true)
   cancelAllJobs()
   assert.equal(other.controller.signal.aborted, true)
@@ -59,6 +61,8 @@ test('取消优先于成功；重复取消不抛错，不抹掉已保存项目',
   assert.equal(cancelJob(job.id), true)
   assert.equal(job.status, 'canceled')
   assert.equal(other.status, 'canceled')
+  assert.equal(other.partial, true)
+  assert.equal(other.error, '已取消')
   assert.deepEqual(job.items.map(i => i.status), ['done', 'error'])
   assert.equal(job.items[0].file, 'ok.mp4')
   assert.equal(job.items[1].error, '已取消')
@@ -84,6 +88,61 @@ async function transfer(start, info, pick, outDir, onChange = () => {}) {
   assert.equal(finished.id, id)
   return finished
 }
+
+test('HTTP 206：只提交可验证的完整资源，拒绝截断响应且保留旧成品', async () => {
+  const dir = await mkdtemp(join(root, 'range-'))
+  const file = join(dir, 'video.mp4')
+  await writeFile(file, 'original')
+  for (const headers of [
+    { 'Content-Range': 'bytes 0-3/100', 'Content-Length': '4' },
+    { 'Content-Range': 'bytes 4-7/8' },
+    { 'Content-Range': 'bytes 0-3/*' },
+    { 'Content-Length': '4' },
+    { 'Content-Range': 'bytes 0-7/8' }, // 范围完整但实际只收到 4 字节
+    { 'Content-Range': 'bytes 0-7/8', 'Content-Encoding': 'identity' },
+    { 'Content-Range': 'bytes 0-3/4', 'Content-Encoding': 'gzip' }, // fetch 解码后无法按编码前范围验长
+    { 'Content-Range': 'bytes 0-3/4', 'Content-Length': '5' },
+  ]) {
+    await assert.rejects(streamResponseToFile(new Response('part', { status: 206, headers }), file), /不完整/)
+    assert.equal(await readFile(file, 'utf8'), 'original')
+    assert.deepEqual(await readdir(dir), ['video.mp4'])
+  }
+  const complete = new Response('full', { status: 206, headers: { 'Content-Range': 'bytes 0-3/4' } })
+  assert.equal(await streamResponseToFile(complete, file), 4)
+  assert.equal(await readFile(file, 'utf8'), 'full')
+})
+
+test('主线路返回片段时从同一画质的备用 CDN 保存完整文件', async t => {
+  const dir = await mkdtemp(join(root, 'backup-'))
+  const video = { id: 'v', url: 'https://cdn.invalid/primary', backups: ['https://cdn.invalid/backup'] }
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(url)
+    return url === video.url
+      ? new Response('part', { status: 206, headers: { 'Content-Range': 'bytes 0-3/100', 'Content-Length': '4' } })
+      : new Response('complete')
+  })
+  const job = await transfer(startDouyinDownload, { ...artwork, videos: [video] }, { videoId: video.id }, dir)
+  assert.deepEqual(calls, [video.url, ...video.backups])
+  assert.equal(job.status, 'done')
+  assert.equal(job.partial, false)
+  assert.equal(await readFile(job.items[0].file, 'utf8'), 'complete')
+  assert.equal((await readdir(dir)).length, 1)
+})
+
+test('B 站：封面已保存后音频传输抛错，结算为部分成功并保留失败原因', async t => {
+  const dir = await mkdtemp(join(root, 'partial-'))
+  const audios = [{ id: 7, url: 'https://cdn.invalid/audio', label: 'AAC' }]
+  t.mock.method(globalThis, 'fetch', async url => url === audios[0].url ? new Response('', { status: 503 }) : new Response(image))
+  const job = await transfer(bili.startDownload, { ...artwork, audios }, { cover: true, audio: true }, dir)
+  assert.equal(job.status, 'done')
+  assert.equal(job.partial, true)
+  assert.match(job.error, /HTTP 503/)
+  assert.deepEqual(job.items.map(i => [i.kind, i.status]), [['cover', 'done'], ['audio', 'error']])
+  assert.match(job.items[1].error, /HTTP 503/)
+  assert.deepEqual(await readFile(job.items[0].file), image)
+  assert.equal((await readdir(dir)).length, 1)
+})
 
 for (const start of [bili.startDownload, startDouyinDownload, startXhsDownload]) {
   test(`${start.name}: 中止图片后无人续传或覆写，迟到响应也无效`, async () => {

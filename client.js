@@ -213,6 +213,7 @@ window.__ModuleLoader__.load({
       qrHint: '用 B 站 App 扫码',
       qrWaiting: '等待扫码…',
       qrScanned: '已扫码，请在手机上确认',
+      qrSwitch: '验证 Cookie 会停止本次扫码。',
       qrExpired: '二维码已过期',
       qrOk: '登录成功',
       qrStarting: '生成二维码…',
@@ -234,6 +235,8 @@ window.__ModuleLoader__.load({
       notReady: '不可用',
       engineNote: '抖音 / 小红书无需登录（原生解析）；B 站高清需要登录。',
       stateLoadFailed: '状态加载失败',
+      loginRequired: 'DSH 登录已失效，请重新登录后刷新面板。',
+      ownerRequired: '请使用所有者身份从 DSH 原页面打开面板。',
       settingsLoadFailed: '设置加载失败',
     }
 
@@ -417,6 +420,7 @@ window.__ModuleLoader__.load({
       qrHint: 'Scan with the Bilibili app',
       qrWaiting: 'Waiting for scan…',
       qrScanned: 'Scanned — confirm on your phone',
+      qrSwitch: 'Verifying a cookie will stop this QR sign-in.',
       qrExpired: 'QR code expired',
       qrOk: 'Signed in',
       qrStarting: 'Generating QR code…',
@@ -438,6 +442,8 @@ window.__ModuleLoader__.load({
       notReady: 'Unavailable',
       engineNote: 'Douyin / Xiaohongshu need no login (native). Bilibili HD needs sign-in.',
       stateLoadFailed: 'Could not load status',
+      loginRequired: 'Sign in to DSH again, then reload this panel.',
+      ownerRequired: 'Open this panel from DSH as the owner.',
       settingsLoadFailed: 'Could not load settings',
     }
 
@@ -520,10 +526,15 @@ window.__ModuleLoader__.load({
     // 基础工具
     // =====================================================================
 
-    function post(route, body) {
-      return fetch(API + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(function (r) { return r.json() })
+    function panelResponse(r) {
+      // The Host can reject a request with no JSON body before our route is called.
+      if (r.status === 401 || r.status === 403) return { ok: false, message: t(r.status === 401 ? 'loginRequired' : 'ownerRequired') }
+      return r.json()
     }
-    function getJson(route) { return fetch(API + route).then(function (r) { return r.json() }) }
+    function post(route, body) {
+      return fetch(API + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(panelResponse)
+    }
+    function getJson(route) { return fetch(API + route).then(panelResponse) }
 
     function fmtDur(sec) {
       var s = Math.max(0, Math.floor(Number(sec) || 0))
@@ -806,6 +817,11 @@ window.__ModuleLoader__.load({
       return text ? items.filter(function (item) {
         return String(item.name || item.rel || '').toLowerCase().includes(text)
       }) : items
+    }
+
+    // 重试会重放整单：即使旧版服务端把后续失败记为 error，也不能重下已保存的素材。
+    function canRetryJob(job) {
+      return job && job.status === 'error' && !job.partial && !(job.items || []).some(function (it) { return it.status === 'done' })
     }
 
     function jobStats(job) {
@@ -1257,212 +1273,138 @@ window.__ModuleLoader__.load({
           h(SafeImg, { src: props.src, alt: t('coverAlt'), className: 'vlens-still', fallbackClass: 'vlens-cover-fallback' })))
     }
 
-    function Panel() {
-      var st = useState({
-        view: 'main',
-        status: null, statusErr: '',
-        settings: null, settingsLoadErr: '', settingsErr: '', settingsSaved: '', settingsSaving: '',
-        dirDraft: '', proxyDraft: '', cookieFileDraft: '', browserDraft: '',
-        cookieDraft: '', cookieSaving: false,
-        loginErr: '', loginNote: '', loginSaving: '',
-        qr: null, qrState: 'idle', qrMsg: '',
-        url: '', parsedUrl: '',
-        phase: 'idle', parseErr: '', info: null,
-        pick: { mode: 'video', group: null, fps: 'auto', codec: 'auto', audioId: '', extraAudio: false, audioMp3: false, coverIds: [], imageIds: [], avatar: false },
-        qualitiesExpanded: false, imagesExpanded: false,
-        submitBusy: false, submitErr: '', submitNote: '',
-        retryPayloads: new Map(), jobActions: new Map(),
-        activity: '', historyFilter: '',
-        jobs: [], jobsLoaded: false, jobsErr: '', jobExpand: {}, queueErr: '',
-        history: [], historyLoaded: false, historyLoading: false, historyErr: '', historyShown: 60,
-        opening: '', openErrors: {},
-        saveDirEditing: false, saveDirDraft: '', saveDirSaving: false, saveDirErr: '', saveDirSaved: false, saveDirPicking: false,
-      })
-      var s = st[0]
-      var set = st[1]
-      var alive = useRef(true)
-      var timers = useRef({ jobs: null, qr: null, note: null, saveDir: null })
-      var jobsSig = useRef(null)
-      var requests = useRef({})
-      var submitting = useRef(new Set())
-      var settingsBusy = Boolean(s.settingsSaving || s.saveDirPicking || s.saveDirSaving)
+    // 每个领域独占一个作用域。请求和延迟回调共用槽位：刷新会替换旧请求或
+    // 定时器；写操作先查 busy，覆盖 React 提交禁用状态前的重复点击。
+    function createTasks() {
+      var slots = new Map()
+      function cancel(key) {
+        var slot = slots.get(key)
+        if (slot && slot.timer != null) clearTimeout(slot.timer)
+        slots.delete(key)
+      }
+      function replace(key) {
+        cancel(key)
+        var slot = {}
+        slots.set(key, slot)
+        return slot
+      }
+      function run(key, request, success, failure) {
+        var slot = replace(key)
+        request.then(function (result) {
+          if (slots.get(key) === slot) success(result)
+        }).catch(function (error) {
+          if (slots.get(key) === slot) failure(String((error && error.message) || error))
+        }).finally(function () {
+          // 回调可能已经派发下一次请求（选目录→保存）或安排下一次轮询。
+          if (slots.get(key) === slot) slots.delete(key)
+        })
+      }
+      function after(key, ms, callback) {
+        var slot = replace(key)
+        slot.timer = setTimeout(function () {
+          if (slots.get(key) !== slot) return
+          slots.delete(key)
+          callback()
+        }, ms)
+      }
+      function dispose() { slots.forEach(function (_, key) { cancel(key) }) }
+      return { run, after, cancel, dispose, busy: function (key) { return slots.has(key) } }
+    }
 
-      function patch(o) {
-        if (!alive.current) return
+    function bindDomain(state, set, tasks) {
+      function patch(update) {
         set(function (prev) {
-          var changes = typeof o === 'function' ? o(prev) : o
+          var changes = typeof update === 'function' ? update(prev) : update
           return changes ? Object.assign({}, prev, changes) : prev
         })
       }
+      return { state, patch, tasks }
+    }
 
-      // 同一资源只接受最后一次请求的结果，旧请求即使失败也不能覆盖新状态。
-      function beginRead(key) {
-        var token = {}
-        requests.current[key] = token
-        return function () { return alive.current && requests.current[key] === token }
-      }
+    function useDomain(initial) {
+      var [state, set] = useState(initial)
+      var [tasks] = useState(createTasks)
+      useEffect(function () { return tasks.dispose }, [tasks])
+      return bindDomain(state, set, tasks)
+    }
 
-      function setPick(o) {
-        patch({ pick: Object.assign({}, s.pick, o), submitErr: '', submitNote: '' })
+    // 历史和队列共用按路径定位的结果；目录变化只重置历史，不丢弃队列。
+    function historyState() {
+      return {
+        history: [], historyLoaded: false, historyLoading: false, historyErr: '', historyShown: 60,
+        historyFilter: '', openActions: new Map(),
       }
-      function toggleArr(field, id) {
-        var cur = (s.pick[field] || []).slice()
-        var i = cur.indexOf(id)
-        if (i >= 0) cur.splice(i, 1); else cur.push(id)
-        setPick({ [field]: cur })
-      }
-
-      // ---- 加载 ----
-      function loadState() {
-        var current = beginRead('state')
-        patch({ statusErr: '' })
-        getJson('/state').then(function (r) {
-          if (!current()) return
-          if (r && r.ok) patch({ status: r, statusErr: '' })
-          else patch({ statusErr: (r && r.message) || t('stateLoadFailed') })
-        }).catch(function (e) {
-          if (current()) patch({ statusErr: String((e && e.message) || e) })
-        })
-      }
-
-      function applySettings(settings, savedKey) {
-        requests.current.settings = null
-        patch(function (prev) {
-          var changes = { settings: settings, settingsLoadErr: '' }
-          var fields = { downloadDir: 'dirDraft', proxy: 'proxyDraft', cookiesFile: 'cookieFileDraft', cookiesFromBrowser: 'browserDraft' }
-          for (var key in fields) {
-            var draft = fields[key]
-            // 服务端总是返回完整配置。别覆盖其他输入框或提交后新编辑的内容。
-            var baseline = key === savedKey ? s[draft] : (prev.settings && prev.settings[key]) || ''
-            if (!prev.settings || prev[draft] === baseline) {
-              changes[draft] = settings[key] || ''
-            }
-            if (key === savedKey && prev[draft] !== s[draft]) changes.settingsSaved = ''
-          }
-          return changes
-        })
-      }
-      function loadSettings(savedKey) {
-        var current = beginRead('settings')
-        patch({ settingsLoadErr: '' })
-        getJson('/settings').then(function (r) {
-          if (!current()) return
-          if (r && r.ok && r.settings) applySettings(r.settings, savedKey)
-          else patch({ settingsLoadErr: (r && r.message) || t('settingsLoadFailed') })
-        }).catch(function (e) {
-          if (current()) patch({ settingsLoadErr: String((e && e.message) || e) })
-        })
-      }
-
+    }
+    function createHistoryController({ state, patch, tasks }) {
       function loadHistory() {
-        var current = beginRead('history')
         patch({ historyLoading: true, historyErr: '' })
-        getJson('/history?limit=200').then(function (r) {
-          if (!current()) return
-          if (r && r.ok) patch({ history: Array.isArray(r.items) ? r.items : [], historyLoaded: true, historyLoading: false, historyErr: '' })
-          else patch({ historyLoaded: true, historyLoading: false, historyErr: (r && r.message) || t('historyLoadFailed') })
-        }).catch(function (e) {
-          if (current()) patch({ historyLoaded: true, historyLoading: false, historyErr: String((e && e.message) || e) })
-        })
+        function failed(message) { patch({ historyLoaded: true, historyLoading: false, historyErr: message }) }
+        tasks.run('history', getJson('/history?limit=200'), function (r) {
+          if (!r || !r.ok) { failed((r && r.message) || t('historyLoadFailed')); return }
+          patch({ history: Array.isArray(r.items) ? r.items : [], historyLoaded: true, historyLoading: false, historyErr: '' })
+        }, failed)
       }
-
       function reloadDirectory() {
-        patch({ history: [], historyLoaded: false, historyShown: 60, historyFilter: '', openErrors: {} })
+        patch(historyState())
         loadHistory()
       }
-
-      function clearJobsTimer() {
-        if (timers.current.jobs !== null) clearTimeout(timers.current.jobs)
-        timers.current.jobs = null
-      }
-      function scheduleJobs(ms) {
-        clearJobsTimer()
-        timers.current.jobs = setTimeout(function () {
-          timers.current.jobs = null
-          if (alive.current) loadJobs()
-        }, ms)
-      }
-      function loadJobs() {
-        clearJobsTimer()
-        var current = beginRead('jobs')
-        getJson('/jobs').then(function (r) {
-          if (!current()) return
-          if (r && r.ok) {
-            var js = Array.isArray(r.jobs) ? r.jobs : []
-            var sig = js.map(function (j) { return j.id + ':' + j.status }).join('|')
-            var changed = jobsSig.current !== null && sig !== jobsSig.current
-            jobsSig.current = sig
-            patch(function (prev) {
-              var payloads = new Map(prev.retryPayloads), actions = new Map(), expanded = {}
-              var retryable = new Set()
-              js.forEach(function (j) {
-                if (prev.jobExpand[j.id]) expanded[j.id] = true
-                if (j.status === 'running' || j.status === 'error') retryable.add(j.id)
-                var action = prev.jobActions.get(j.id)
-                if (action && j.status !== 'canceled' && !(action.busy === 'cancel' && j.status !== 'running')) actions.set(j.id, action)
-              })
-              payloads.forEach(function (_, id) { if (!retryable.has(id)) payloads.delete(id) })
-              return { jobs: js, jobsLoaded: true, jobsErr: '', retryPayloads: payloads, jobActions: actions, jobExpand: expanded }
-            })
-            if (changed) loadHistory()
-            var running = js.some(function (j) { return j.status === 'running' })
-            scheduleJobs(running ? 1200 : 15000)
-          } else {
-            patch({ jobsLoaded: true, jobsErr: (r && r.message) || t('queueLoadFailed') })
-            scheduleJobs(15000)
-          }
-        }).catch(function (e) {
-          if (!current()) return
-          patch({ jobsLoaded: true, jobsErr: String((e && e.message) || e) })
-          scheduleJobs(15000)
-        })
-      }
-
-      useEffect(function () {
-        alive.current = true
-        loadState(); loadSettings(); loadJobs(); loadHistory()
-        return function () {
-          alive.current = false
-          requests.current = {}
-          clearJobsTimer()
-          if (timers.current.note) clearTimeout(timers.current.note)
-          if (timers.current.saveDir) clearTimeout(timers.current.saveDir)
-          clearQrTimer()
+      function openFile(p) {
+        var key = 'open:' + p
+        if (tasks.busy(key)) return
+        var pending = { busy: true }
+        function update(action) {
+          patch(function (prev) {
+            if (action !== pending && prev.openActions.get(p) !== pending) return null
+            var actions = new Map(prev.openActions)
+            if (action) actions.set(p, action); else actions.delete(p)
+            return { openActions: actions }
+          })
         }
-      }, [])
-
-      // ---- 解析 ----
-      function doProbe() {
-        var raw = String(s.url || '').trim()
-        if (!raw) { patch({ phase: 'error', parseErr: t('needUrl'), info: null }); return }
-        var url = extractUrl(raw)
-        if (!url) { patch({ phase: 'error', parseErr: t('noUrlInText'), info: null }); return }
-        if (url !== raw) patch({ url: url })
-        patch({ phase: 'parsing', parseErr: '', info: null, submitErr: '', submitNote: '', qualitiesExpanded: false, imagesExpanded: false })
-        post('/probe', { url: url }).then(function (r) {
-          if (!alive.current) return
-          if (!r || !r.ok) { patch({ phase: 'error', parseErr: (r && r.message) || t('parseFailed') }); return }
-          var info = r.info || {}
-          var assets = info.assets || {}
-          var videos = assets.videos || []
-          var images = assets.images || []
-          var audios = assets.audios || []
-          var pureAudio = !videos.length && Boolean(info.hasAudio)
-          var mode = videos.length ? 'video' : (pureAudio ? 'audio' : 'none')
-          var firstGroup = qualityGroups(videos)[0] || null
-          var pick = {
-            mode: mode, group: firstGroup ? firstGroup.key : null, fps: 'auto', codec: 'auto',
-            audioId: audios.length ? audios[0].id : '',
-            extraAudio: false, audioMp3: false, coverIds: [], avatar: false,
-            imageIds: (!videos.length && images.length) ? images.map(function (i) { return i.id }) : [],
-          }
-          patch({ phase: 'ready', info: info, parsedUrl: url, pick: pick, submitErr: '', submitNote: '', qualitiesExpanded: false, imagesExpanded: false })
-        }).catch(function (e) {
-          if (alive.current) patch({ phase: 'error', parseErr: String((e && e.message) || e) })
-        })
+        update(pending)
+        tasks.run(key, post('/open', { path: p }), function (r) {
+          update(r && r.ok ? null : { error: (r && r.message) || t('openFailed') })
+        }, function (message) { update({ error: t('openFailed') + '：' + message }) })
       }
+      return { state, patch, loadHistory, reloadDirectory, openFile }
+    }
 
-      // ---- 下载 / 队列 ----
+    // 队列只依赖一个历史刷新命令。轮询回调不读上一次渲染的任务快照。
+    function queueState() {
+      return {
+        jobs: [], jobsLoaded: false, jobsErr: '', jobExpand: {},
+        retryPayloads: new Map(), jobActions: new Map(), activity: '',
+      }
+    }
+    function reconcileJobs(prev, jobs) {
+      var payloads = new Map(prev.retryPayloads), actions = new Map(), expanded = {}
+      var retryable = new Set()
+      jobs.forEach(function (j) {
+        if (prev.jobExpand[j.id]) expanded[j.id] = true
+        if (j.status === 'running' || canRetryJob(j)) retryable.add(j.id)
+        var action = prev.jobActions.get(j.id)
+        if (action && j.status !== 'canceled' && !(action.busy === 'cancel' && j.status !== 'running')) actions.set(j.id, action)
+      })
+      payloads.forEach(function (_, id) { if (!retryable.has(id)) payloads.delete(id) })
+      return { jobs, jobsLoaded: true, jobsErr: '', retryPayloads: payloads, jobActions: actions, jobExpand: expanded }
+    }
+    function createQueueController({ state: s, patch, tasks }, loadHistory, signature) {
+      function loadJobs() {
+        function failed(message) {
+          patch({ jobsLoaded: true, jobsErr: message })
+          tasks.after('jobs', 15000, loadJobs)
+        }
+        tasks.run('jobs', getJson('/jobs'), function (r) {
+          if (!r || !r.ok) { failed((r && r.message) || t('queueLoadFailed')); return }
+          var jobs = Array.isArray(r.jobs) ? r.jobs : []
+          var sig = jobs.map(function (j) { return j.id + ':' + j.status }).join('|')
+          var changed = signature.current !== null && sig !== signature.current
+          signature.current = sig
+          patch(function (prev) { return reconcileJobs(prev, jobs) })
+          if (changed) loadHistory()
+          var running = jobs.some(function (j) { return j.status === 'running' })
+          tasks.after('jobs', running ? 1200 : 15000, loadJobs)
+        }, failed)
+      }
       function submittedJob(id, payload, previousId) {
         // 仅在此面板内存里保留原链接、短期引用和选择；不回传解析详情。
         patch(function (prev) {
@@ -1472,18 +1414,270 @@ window.__ModuleLoader__.load({
           if (payloads.size > 50) payloads.delete(payloads.keys().next().value)
           return { retryPayloads: payloads, activity: 'queue' }
         })
-        jobsSig.current = ''
+        signature.current = ''
         loadJobs()
       }
+      function runJobAction(id, action) {
+        var retry = action === 'retry'
+        if (retry && !canRetryJob(s.jobs.find(function (j) { return j.id === id }))) return
+        var body = retry ? s.retryPayloads.get(id) : { id: id }
+        var key = 'job:' + id
+        if (!body || tasks.busy(key) || (s.jobActions.get(id) || {}).busy) return
+        var pending = { busy: action }
+        function update(next) {
+          patch(function (prev) {
+            if (next !== pending && prev.jobActions.get(id) !== pending) return null
+            var actions = new Map(prev.jobActions)
+            actions.set(id, next)
+            return { jobActions: actions }
+          })
+        }
+        function failed(message) {
+          var reason = retry ? t('retryFailed') : t('cancelFailed')
+          update({ error: message ? reason + '：' + message : reason })
+          if (!retry) loadJobs()
+        }
+        update(pending)
+        tasks.run(key, post(retry ? '/download' : '/cancel', body), function (r) {
+          if (!r || !r.ok || (retry && (!r.job || !r.job.id))) { failed(r && r.message); return }
+          if (retry) {
+            update({ note: t('retried') })
+            submittedJob(r.job.id, body, id)
+          } else {
+            // /cancel 仅确认已发出中止请求，实际终态以 /jobs 为准。
+            loadJobs()
+          }
+        }, failed)
+      }
+      function toggleJob(id) {
+        patch(function (prev) { return { jobExpand: Object.assign({}, prev.jobExpand, { [id]: !prev.jobExpand[id] }) } })
+      }
+      return { state: s, patch, loadJobs, submittedJob, runJobAction, toggleJob }
+    }
 
+    // 保存目录的两个入口共用写锁、配置合并和目录刷新；登录只需通知重新读取配置。
+    function settingsState() {
+      return {
+        status: null, statusErr: '', settings: null, settingsLoadErr: '', settingsErr: '', settingsSaved: '', settingsSaving: '',
+        dirDraft: '', proxyDraft: '', cookieFileDraft: '', browserDraft: '', cookieDraft: '', cookieSaving: false,
+        loginErr: '', loginNote: '', loginSaving: '', qr: null, qrState: 'idle', qrMsg: '',
+        saveDirEditing: false, saveDirDraft: '', saveDirSaving: false, saveDirErr: '', saveDirSaved: false, saveDirPicking: false,
+      }
+    }
+    function mergeSettings(prev, settings, savedKey, submitted) {
+      var changes = { settings, settingsLoadErr: '' }
+      var fields = { downloadDir: 'dirDraft', proxy: 'proxyDraft', cookiesFile: 'cookieFileDraft', cookiesFromBrowser: 'browserDraft' }
+      for (var key in fields) {
+        var draft = fields[key]
+        // 只回填未改动的字段。保存时的快照与现在不同，说明用户又输入了内容。
+        var baseline = key === savedKey ? submitted[draft] : (prev.settings && prev.settings[key]) || ''
+        if (prev[draft] === baseline) changes[draft] = settings[key] || ''
+        else if (key === savedKey) changes.settingsSaved = ''
+      }
+      return changes
+    }
+    function createSettingsController(domain, reloadDirectory) {
+      var { state: s, patch, tasks } = domain
+      var settingsBusy = Boolean(s.settingsSaving || s.saveDirPicking || s.saveDirSaving)
+      function loadState() {
+        patch({ statusErr: '' })
+        tasks.run('state', getJson('/state'), function (r) {
+          if (r && r.ok) patch({ status: r, statusErr: '' })
+          else patch({ statusErr: (r && r.message) || t('stateLoadFailed') })
+        }, function (message) { patch({ statusErr: message }) })
+      }
+      function applySettings(settings, savedKey) {
+        tasks.cancel('settings')
+        patch(function (prev) { return mergeSettings(prev, settings, savedKey, s) })
+      }
+      function loadSettings(savedKey) {
+        patch({ settingsLoadErr: '' })
+        tasks.run('settings', getJson('/settings'), function (r) {
+          if (r && r.ok && r.settings) applySettings(r.settings, savedKey)
+          else patch({ settingsLoadErr: (r && r.message) || t('settingsLoadFailed') })
+        }, function (message) { patch({ settingsLoadErr: message }) })
+      }
+      function resetView() {
+        tasks.cancel('qr')
+        patch({ qr: null, qrState: 'idle', settingsErr: '', settingsSaved: '', loginErr: '', loginNote: '',
+          saveDirEditing: false, saveDirErr: '', saveDirSaved: false })
+      }
+      function closeSaveDirEditor() {
+        patch({ saveDirEditing: false, saveDirDraft: '', saveDirErr: '', saveDirPicking: false })
+      }
+      function pickSaveDir() {
+        if (settingsBusy || tasks.busy('write')) return
+        tasks.cancel('saved')
+        patch({ saveDirPicking: true, saveDirErr: '', saveDirSaved: false, saveDirEditing: false })
+        function manual(message) {
+          patch(function (prev) {
+            var dir = (prev.settings && prev.settings.downloadDir) || (prev.status && prev.status.downloadDir) || ''
+            return { saveDirEditing: true, saveDirDraft: dir, saveDirErr: message, saveDirPicking: false }
+          })
+        }
+        tasks.run('write', post('/folder-picker', {}), function (r) {
+          if (r && r.ok && r.path) persistDirectory(r.path)
+          else if (r && r.ok && r.canceled) patch({ saveDirPicking: false })
+          else manual((r && r.message) || t('pickerUnavailable'))
+        }, function (message) { manual(t('pickerUnavailable') + '：' + message) })
+      }
+      function persistDirectory(value) {
+        var dir = String(value || '').trim()
+        if (!dir) { patch({ saveDirPicking: false, saveDirEditing: true, saveDirErr: t('saveDirRequired') }); return }
+        persist('downloadDir', { downloadDir: dir }, true)
+      }
+      function saveHistoryDir() {
+        if (!settingsBusy && !tasks.busy('write')) persistDirectory(s.saveDirDraft)
+      }
+      function saveSetting(key, patchObj) {
+        if (!settingsBusy && !tasks.busy('write')) persist(key, patchObj, false)
+      }
+      function applyBrowser() {
+        saveSetting('cookiesFromBrowser', { browser: String(s.browserDraft || '') })
+      }
+      function persist(key, data, inline) {
+        patch(inline ? { saveDirSaving: true, saveDirPicking: false, saveDirErr: '', saveDirSaved: false }
+          : { settingsSaving: key, settingsErr: '', settingsSaved: '' })
+        function failed(message) {
+          patch(inline ? { saveDirSaving: false, saveDirEditing: true, saveDirDraft: data.downloadDir, saveDirErr: message }
+            : { settingsSaving: '', settingsSaved: '', settingsErr: message })
+        }
+        var request = key === 'cookiesFromBrowser' ? post('/login/browser', data) : post('/settings', data)
+        tasks.run('write', request, function (r) {
+          if (!r || !r.ok) { failed((r && r.message) || t('saveFailed')); return }
+          if (inline) {
+            patch({ saveDirSaving: false, saveDirEditing: false, saveDirErr: '', saveDirSaved: true })
+            tasks.after('saved', 4000, function () { patch({ saveDirSaved: false }) })
+          } else {
+            patch(function (prev) {
+              var changed = key === 'cookiesFromBrowser' && prev.browserDraft !== s.browserDraft
+              return { settingsSaving: '', settingsSaved: changed ? '' : key, settingsErr: '' }
+            })
+          }
+          var savedKey = inline ? undefined : key
+          if (r.settings) applySettings(r.settings, savedKey); else loadSettings(savedKey)
+          loadState()
+          if (key === 'downloadDir') reloadDirectory()
+        }, function (message) { failed(t('saveFailed') + '：' + message) })
+      }
+      var login = createLoginController(domain, function () { loadState(); loadSettings() })
+      return { state: s, patch, settingsBusy, loadState, loadSettings, saveSetting, applyBrowser,
+        pickSaveDir, saveHistoryDir, closeSaveDirEditor, resetView, ...login }
+    }
+
+    function createLoginController({ state: s, patch, tasks }, refresh) {
+      function startQr() {
+        if (tasks.busy('login')) return
+        patch({ qr: null, qrState: 'starting', qrMsg: '', loginErr: '', loginNote: '' })
+        function stop(state, message) { patch({ qr: null, qrState: state, qrMsg: message }) }
+        tasks.run('qr', post('/qr/start', {}), function (r) {
+          if (!r || !r.ok || !r.key) { stop('error', (r && r.message) || t('qrFailed')); return }
+          patch({ qr: r, qrState: 'waiting', qrMsg: '' })
+          var expires = Date.now() + 180000
+          var failures = 0
+          function next() { tasks.after('qr', 2000, poll) }
+          function poll() {
+            if (Date.now() >= expires) { stop('expired', t('qrExpired')); return }
+            tasks.run('qr', post('/qr/poll', { key: r.key }), function (result) {
+              if (!result || !result.ok || result.state === 'unknown') { stop('error', (result && result.message) || t('qrFailed')); return }
+              failures = 0
+              if (result.state === 'ok') {
+                patch({ qr: null, qrState: 'ok', qrMsg: '', loginNote: t('qrOk'), loginErr: '' })
+                refresh()
+              } else if (result.state === 'expired') stop('expired', t('qrExpired'))
+              else {
+                if (result.state === 'scanned') patch({ qrState: 'scanned' })
+                next()
+              }
+            }, function () {
+              if (++failures >= 3) stop('error', t('qrFailed')); else next()
+            })
+          }
+          next()
+        }, function (message) { stop('error', t('qrFailed') + '：' + message) })
+      }
+      function logoutBili() {
+        if (tasks.busy('login')) return
+        tasks.cancel('qr')
+        patch({ loginSaving: 'logout', loginErr: '', loginNote: '', qr: null, qrState: 'idle' })
+        tasks.run('login', post('/logout', {}), function (r) {
+          if (r && r.ok) { patch({ loginSaving: '', loginNote: '', loginErr: '' }); refresh() }
+          else patch({ loginSaving: '', loginErr: (r && r.message) || t('loginFailed') })
+        }, function (message) { patch({ loginSaving: '', loginErr: t('loginFailed') + '：' + message }) })
+      }
+      function saveBiliCookie() {
+        if (tasks.busy('login')) return
+        var raw = String(s.cookieDraft || '').trim()
+        if (!raw) { patch({ loginErr: t('cookieEmpty'), loginNote: '' }); return }
+        tasks.cancel('qr')
+        patch({ cookieSaving: true, loginErr: '', loginNote: '', qr: null, qrState: 'idle' })
+        tasks.run('login', post('/login', { cookie: raw }), function (r) {
+          if (r && r.ok && r.login && r.login.login) {
+            patch(function (prev) { return { cookieSaving: false, cookieDraft: prev.cookieDraft === s.cookieDraft ? '' : prev.cookieDraft,
+              loginErr: '', loginNote: t('loginSuccess') } })
+            refresh()
+          } else patch({ cookieSaving: false, loginErr: t('cookieInvalid'), loginNote: '' })
+        }, function (message) { patch({ cookieSaving: false, loginErr: t('loginFailed') + '：' + message }) })
+      }
+      return { startQr, logoutBili, saveBiliCookie }
+    }
+
+    // 解析和提交提示跟随当前选择。提交成功后仅把短期引用和精确选流交给队列。
+    function sourceState() {
+      return {
+        url: '', parsedUrl: '', phase: 'idle', parseErr: '', info: null,
+        pick: initialPick(null), qualitiesExpanded: false, imagesExpanded: false,
+        submitBusy: false, submitErr: '', submitNote: '', queueErr: '',
+      }
+    }
+    function initialPick(info) {
+      var assets = (info && info.assets) || {}
+      var videos = assets.videos || [], images = assets.images || [], audios = assets.audios || []
+      var firstGroup = qualityGroups(videos)[0]
+      return {
+        mode: !info || videos.length ? 'video' : (info.hasAudio ? 'audio' : 'none'),
+        group: firstGroup ? firstGroup.key : null, fps: 'auto', codec: 'auto',
+        audioId: audios.length ? audios[0].id : '',
+        extraAudio: false, audioMp3: false, coverIds: [], avatar: false,
+        imageIds: !videos.length ? images.map(function (i) { return i.id }) : [],
+      }
+    }
+    function createSourceController({ state: s, patch, tasks }, status, submittedJob) {
+      function resetUrl(url) {
+        tasks.cancel('probe')
+        patch({ url, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
+      }
+      function focusUrl() {
+        tasks.after('focus', 0, function () { document.getElementById('vlens-url')?.focus() })
+      }
+      function setPick(o) {
+        patch(function (prev) { return { pick: Object.assign({}, prev.pick, o), submitErr: '', submitNote: '' } })
+      }
+      function toggleArr(field, id) {
+        var cur = (s.pick[field] || []).slice()
+        var i = cur.indexOf(id)
+        if (i >= 0) cur.splice(i, 1); else cur.push(id)
+        setPick({ [field]: cur })
+      }
+      function doProbe() {
+        var raw = String(s.url || '').trim()
+        var url = extractUrl(raw)
+        function failed(message) { patch({ phase: 'error', parseErr: message, info: null }) }
+        if (!url) { failed(raw ? t('noUrlInText') : t('needUrl')); return }
+        patch({ url, phase: 'parsing', parseErr: '', info: null, submitErr: '', submitNote: '', qualitiesExpanded: false, imagesExpanded: false })
+        tasks.run('probe', post('/probe', { url }), function (r) {
+          if (!r || !r.ok) { failed((r && r.message) || t('parseFailed')); return }
+          var info = r.info || {}
+          patch({ phase: 'ready', info, parsedUrl: url, pick: initialPick(info), submitErr: '', submitNote: '' })
+        }, failed)
+      }
       function doDownload() {
-        if (s.submitBusy || submitting.current.has(null)) return
+        if (s.submitBusy || tasks.busy('submit')) return
         var sel = s.info ? buildSelection(s.info, s.pick) : null
         if (!sel || !sel.hasAny) { patch({ submitErr: t('selectAtLeast') }); return }
-        var notice = selectionNotice(sel, s.info.source, s.status)
+        var notice = selectionNotice(sel, s.info.source, status)
         if (notice && notice.blocked) { patch({ submitErr: t(notice.key) }); return }
         var payload = { url: s.parsedUrl || String(s.url || '').trim(), info: { ref: s.info.ref }, pick: sel.pick }
-        submitting.current.add(null)
         patch({ submitBusy: true, submitErr: '', submitNote: '', queueErr: '' })
         function finish(error) {
           patch(function (prev) {
@@ -1494,1014 +1688,840 @@ window.__ModuleLoader__.load({
             return { submitBusy: false, submitErr: error, submitNote: error ? '' : t('submitted') }
           })
         }
-        post('/download', payload).then(function (r) {
-          if (!alive.current) return
+        tasks.run('submit', post('/download', payload), function (r) {
           if (!r || !r.ok || !r.job || !r.job.id) { finish((r && r.message) || t('submitFailed')); return }
           finish('')
           submittedJob(r.job.id, payload)
-          if (timers.current.note) clearTimeout(timers.current.note)
-          timers.current.note = setTimeout(function () { if (alive.current) patch({ submitNote: '' }) }, 4500)
-        }).catch(function (e) {
-          finish(String((e && e.message) || e))
-        }).finally(function () { submitting.current.delete(null) })
+          tasks.after('note', 4500, function () { patch({ submitNote: '' }) })
+        }, finish)
       }
+      return { state: s, patch, resetUrl, focusUrl, setPick, toggleArr, doProbe, doDownload }
+    }
 
-      function setJobAction(id, action) {
-        patch(function (prev) {
-          var actions = new Map(prev.jobActions)
-          actions.set(id, action)
-          return { jobActions: actions }
-        })
+    function createPanelControllers(domains, signature) {
+      var files = createHistoryController(domains.files)
+      var settings = createSettingsController(domains.settings, files.reloadDirectory)
+      var queue = createQueueController(domains.queue, files.loadHistory, signature)
+      var source = createSourceController(domains.source, settings.state.status, queue.submittedJob)
+      function load() {
+        settings.loadState(); settings.loadSettings(); queue.loadJobs(); files.loadHistory()
       }
+      return { files, settings, queue, source, load }
+    }
 
-      function runJobAction(id, action) {
-        var retry = action === 'retry'
-        var body = retry ? s.retryPayloads.get(id) : { id: id }
-        if (!body || submitting.current.has(id) || (s.jobActions.get(id) || {}).busy) return
-        submitting.current.add(id)
-        setJobAction(id, { busy: action })
-        function failed(message) {
-          if (!alive.current) return
-          var reason = retry ? t('retryFailed') : t('cancelFailed')
-          setJobAction(id, { error: message ? reason + '：' + message : reason })
-          if (!retry) loadJobs()
-        }
-        post(retry ? '/download' : '/cancel', body).then(function (r) {
-          if (!alive.current) return
-          if (!r || !r.ok || (retry && (!r.job || !r.job.id))) { failed(r && r.message); return }
-          if (retry) {
-            setJobAction(id, { note: t('retried') })
-            submittedJob(r.job.id, body, id)
-          } else {
-            // /cancel 仅确认已发出中止请求，实际终态以 /jobs 为准。
-            loadJobs()
-          }
-        }).catch(function (e) {
-          failed(String((e && e.message) || e))
-        }).finally(function () { submitting.current.delete(id) })
-      }
+    function Panel() {
+      var [view, setView] = useState('main')
+      var { files, settings, queue, source, load } = createPanelControllers({
+        files: useDomain(historyState), settings: useDomain(settingsState),
+        queue: useDomain(queueState), source: useDomain(sourceState),
+      }, useRef(null))
+      useEffect(load, [])
 
-      function toggleJob(id) { patch({ jobExpand: Object.assign({}, s.jobExpand, { [id]: !s.jobExpand[id] }) }) }
-
-      // ---- 历史 ----
-      function openFile(p) {
-        patch({ opening: p, openErrors: Object.assign({}, s.openErrors, { [p]: '' }) })
-        post('/open', { path: p }).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok) patch({ opening: '' })
-          else patch({ opening: '', openErrors: Object.assign({}, s.openErrors, { [p]: (r && r.message) || t('openFailed') }) })
-        }).catch(function (e) {
-          if (alive.current) patch({ opening: '', openErrors: Object.assign({}, s.openErrors, { [p]: t('openFailed') + '：' + String((e && e.message) || e) }) })
-        })
-      }
-
-      // 「已下载」卡片内直接改保存路径（复用 /settings，不跳设置页）
-      function openSaveDirEditor(err) {
-        if (timers.current.saveDir) { clearTimeout(timers.current.saveDir); timers.current.saveDir = null }
-        var cur = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
-        patch({ saveDirEditing: true, saveDirDraft: cur, saveDirErr: err || '', saveDirSaved: false, saveDirPicking: false })
-      }
-      function closeSaveDirEditor() {
-        patch({ saveDirEditing: false, saveDirDraft: '', saveDirErr: '', saveDirPicking: false })
-      }
-      /** 打开系统原生文件夹选择器；选中后立刻保存，取消则安静返回。 */
-      function pickSaveDir() {
-        if (settingsBusy) return
-        if (timers.current.saveDir) { clearTimeout(timers.current.saveDir); timers.current.saveDir = null }
-        patch({ saveDirPicking: true, saveDirErr: '', saveDirSaved: false, saveDirEditing: false })
-        post('/folder-picker', {}).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok && r.path) {
-            patch({ saveDirPicking: false })
-            saveHistoryDir(r.path)
-            return
-          }
-          if (r && r.ok && r.canceled) { patch({ saveDirPicking: false }); return }
-          var why = (r && r.message) || t('pickerUnavailable')
-          openSaveDirEditor(why)
-        }).catch(function (e) {
-          if (!alive.current) return
-          openSaveDirEditor(t('pickerUnavailable') + '：' + String((e && e.message) || e))
-        })
-      }
-      function saveHistoryDir(dirOverride) {
-        if (settingsBusy) return
-        var dir = (typeof dirOverride === 'string' ? dirOverride : (s.saveDirDraft || '')).trim()
-        if (!dir) { patch({ saveDirErr: t('saveDirRequired') }); return }
-        patch({ saveDirSaving: true, saveDirPicking: false, saveDirErr: '', saveDirSaved: false })
-        post('/settings', { downloadDir: dir }).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok) {
-            var next = r.settings || s.settings
-            patch({ saveDirSaving: false, saveDirPicking: false, saveDirEditing: false, saveDirErr: '', saveDirSaved: true })
-            if (next) applySettings(next)
-            if (timers.current.saveDir) clearTimeout(timers.current.saveDir)
-            timers.current.saveDir = setTimeout(function () { if (alive.current) patch({ saveDirSaved: false }) }, 4000)
-            loadState()
-            reloadDirectory()
-          } else {
-            patch({ saveDirSaving: false, saveDirEditing: true, saveDirDraft: dir, saveDirErr: (r && r.message) || t('saveFailed') })
-          }
-        }).catch(function (e) {
-          if (alive.current) patch({ saveDirSaving: false, saveDirEditing: true, saveDirDraft: dir, saveDirErr: t('saveFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      // ---- 设置 / 登录 ----
-      function saveSetting(key, patchObj) {
-        if (settingsBusy) return
-        patch({ settingsSaving: key, settingsErr: '', settingsSaved: '' })
-        post('/settings', patchObj).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok) {
-            var next = r.settings || s.settings
-            patch({ settingsSaving: '', settingsSaved: key, settingsErr: '' })
-            if (next) applySettings(next, key)
-            loadState()
-            if (key === 'downloadDir') reloadDirectory()
-          } else {
-            patch({ settingsSaving: '', settingsSaved: '', settingsErr: (r && r.message) || t('saveFailed') })
-          }
-        }).catch(function (e) {
-          if (alive.current) patch({ settingsSaving: '', settingsSaved: '', settingsErr: t('saveFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      function applyBrowser() {
-        if (settingsBusy) return
-        patch({ settingsSaving: 'cookiesFromBrowser', settingsErr: '', settingsSaved: '' })
-        post('/login/browser', { browser: String(s.browserDraft || '') }).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok) { patch({ settingsSaving: '', settingsSaved: 'cookiesFromBrowser' }); loadSettings('cookiesFromBrowser'); loadState() }
-          else patch({ settingsSaving: '', settingsErr: (r && r.message) || t('saveFailed') })
-        }).catch(function (e) {
-          if (alive.current) patch({ settingsSaving: '', settingsErr: t('saveFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      function clearQrTimer() {
-        requests.current.qr = null
-        if (timers.current.qr) { clearTimeout(timers.current.qr); timers.current.qr = null }
-      }
-      function startQr() {
-        clearQrTimer()
-        var current = beginRead('qr')
-        patch({ qr: null, qrState: 'starting', qrMsg: '', loginErr: '', loginNote: '' })
-        post('/qr/start', {}).then(function (r) {
-          if (!current()) return
-          if (!r || !r.ok) { patch({ qrState: 'error', qrMsg: (r && r.message) || t('qrFailed') }); return }
-          patch({ qr: r, qrState: 'waiting', qrMsg: '' })
-          var expires = Date.now() + 180000
-          var failures = 0
-          function stop(state, message) {
-            clearQrTimer()
-            patch({ qr: null, qrState: state, qrMsg: message })
-          }
-          function poll() {
-            if (!current()) return
-            if (Date.now() >= expires) { stop('expired', t('qrExpired')); return }
-            post('/qr/poll', { key: r.key }).then(function (p2) {
-              if (!current()) return
-              if (!p2 || !p2.ok || p2.state === 'unknown') { stop('error', (p2 && p2.message) || t('qrFailed')); return }
-              failures = 0
-              if (p2.state === 'ok') {
-                clearQrTimer()
-                patch({ qr: null, qrState: 'ok', qrMsg: '', loginNote: t('qrOk'), loginErr: '' })
-                loadState(); loadSettings()
-              } else if (p2.state === 'scanned') patch({ qrState: 'scanned' })
-              else if (p2.state === 'expired') stop('expired', t('qrExpired'))
-            }).catch(function () {
-              if (current() && ++failures >= 3) stop('error', t('qrFailed'))
-            }).finally(function () {
-              if (current()) timers.current.qr = setTimeout(poll, 2000)
-            })
-          }
-          timers.current.qr = setTimeout(poll, 2000)
-        }).catch(function (e) {
-          if (current()) patch({ qrState: 'error', qrMsg: t('qrFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      function logoutBili() {
-        clearQrTimer()
-        patch({ loginSaving: 'logout', loginErr: '', loginNote: '', qr: null, qrState: 'idle' })
-        post('/logout', {}).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok) { patch({ loginSaving: '', qr: null, qrState: 'idle', loginNote: '', loginErr: '' }); clearQrTimer(); loadState(); loadSettings() }
-          else patch({ loginSaving: '', loginErr: (r && r.message) || t('loginFailed') })
-        }).catch(function (e) {
-          if (alive.current) patch({ loginSaving: '', loginErr: t('loginFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      function saveBiliCookie() {
-        var raw = String(s.cookieDraft || '').trim()
-        if (!raw) { patch({ loginErr: t('cookieEmpty'), loginNote: '' }); return }
-        patch({ cookieSaving: true, loginErr: '', loginNote: '' })
-        post('/login', { cookie: raw }).then(function (r) {
-          if (!alive.current) return
-          if (r && r.ok && r.login && r.login.login) {
-            clearQrTimer()
-            patch({ cookieSaving: false, cookieDraft: '', loginErr: '', loginNote: t('loginSuccess'), qr: null, qrState: 'idle' })
-            loadState(); loadSettings()
-          } else patch({ cookieSaving: false, loginErr: t('cookieInvalid'), loginNote: '' })
-        }).catch(function (e) {
-          if (alive.current) patch({ cookieSaving: false, loginErr: t('loginFailed') + '：' + String((e && e.message) || e) })
-        })
-      }
-
-      // ===================================================================
-      // 渲染：公共
-      // ===================================================================
-      var isSettings = s.view === 'settings'
+      var isSettings = view === 'settings'
       var viewButton = h('button', {
         type: 'button', className: 'vlens-btn vlens-view-toggle',
         'aria-label': isSettings ? t('backToDownload') : t('settings'),
         onClick: function () {
-          if (isSettings) clearQrTimer()
-          patch({ view: isSettings ? 'main' : 'settings', qr: null, qrState: 'idle', settingsErr: '', settingsSaved: '', loginErr: '', loginNote: '', saveDirEditing: false, saveDirErr: '', saveDirSaved: false })
+          settings.resetView()
+          setView(isSettings ? 'main' : 'settings')
         },
       }, icon(isSettings ? 'arrowLeft' : 'sliders', 17), h('span', null, isSettings ? t('backToDownload') : t('settings')))
       var signature = h('span', { className: 'vlens-wordmark', lang: 'en' }, icon('iris', 24), 'Video Lens')
+      var body = isSettings ? renderSettings(settings, signature, viewButton)
+        : renderStudio(source, settings, queue, files, signature, viewButton)
+      return h('div', { className: 'vlens-root' }, h('style', null, CSS), body)
+    }
 
-      // ===================================================================
-      // 渲染：设置
-      // ===================================================================
-      function renderSettings() {
-        var stt = s.status || {}
-        var logged = Boolean(stt.login && stt.login.login)
-        var loginTxt = t('loginLoading')
-        if (s.statusErr) loginTxt = t('stateLoadFailed')
-        else if (s.status) loginTxt = logged ? t('loggedIn', { name: (stt.login && stt.login.uname) || '' }) : t('loggedOut')
-        var proxyTxt = s.statusErr ? t('stateLoadFailed') : t('statusLoading')
-        var proxyTone = 'idle'
-        if (!s.statusErr && s.status) {
-          if (stt.proxy && stt.proxy.url) {
-            proxyTxt = (stt.proxy.source === 'system' ? t('proxySystem') + ' · ' : '') + stt.proxy.url + ' · ' + (stt.proxy.alive ? t('proxyOnline') : t('proxyOffline'))
-            proxyTone = stt.proxy.alive ? 'success' : 'warn'
-          } else proxyTxt = t('proxyNone')
-        }
-        var errField = ''
-        if (s.settingsErr) {
-          if (/保存目录|downloadDir|save folder/i.test(s.settingsErr)) errField = 'downloadDir'
-          else if (/代理|proxy/i.test(s.settingsErr)) errField = 'proxy'
-          else if (/Cookie 文件|cookie file/i.test(s.settingsErr)) errField = 'cookiesFile'
-          else if (/浏览器|browser/i.test(s.settingsErr)) errField = 'cookiesFromBrowser'
-        }
-        function saveBtn(key, onClick, idleLabel, busyLabel) {
-          var busy = s.settingsSaving === key
-          return h('button', {
-            type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, onClick: onClick,
-          }, busy
-            ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, busyLabel || t('saving')))
-            : idleLabel || t('save'))
-        }
-        function savedMark(key) {
-          return s.settingsSaved === key ? h('span', { className: 'vlens-setting-saved', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null
-        }
-        function savedMarkLoose(key) {
-          var m = savedMark(key)
-          return m
-        }
-        var brOptions = [['', t('browserNone')], ['chrome', 'Chrome'], ['edge', 'Edge'], ['firefox', 'Firefox'], ['brave', 'Brave']]
-        var brKnown = brOptions.some(function (o) { return o[0] === s.browserDraft })
-        if (!brKnown && s.browserDraft) brOptions = brOptions.concat([[s.browserDraft, s.browserDraft]])
-        var qrBusy = s.qrState === 'starting'
-        var qrActive = s.qrState === 'waiting' || s.qrState === 'scanned'
-        var qrBtnLabel = qrActive ? t('qrRegenerate') : (s.qrState === 'expired' || s.qrState === 'error' ? t('qrRegenerate') : t('qrStart'))
-        var loginNote = s.loginNote || (s.qrState === 'ok' ? t('qrOk') : '')
-        var cardSave = h('section', { className: 'vlens-card vlens-settings-card' },
-          h('h2', { className: 'vlens-settings-card-title' }, t('sectionSaveNetwork')),
-          h('div', { className: 'vlens-setting-row' },
-            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-dir' }, t('saveDir')),
-            h('div', { className: 'vlens-setting-control' },
-              h('div', { className: 'vlens-setting-line' },
-                h('input', { id: 'vlens-dir', className: 'vlens-input', value: s.dirDraft, spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'downloadDir' ? 'true' : 'false', 'aria-describedby': 'vlens-dir-hint', onChange: function (e) { patch({ dirDraft: e.target.value, settingsSaved: '' }) } }),
-                saveBtn('downloadDir', function () { saveSetting('downloadDir', { downloadDir: String(s.dirDraft || '').trim() }) }),
-              ),
-              h('p', { className: 'vlens-setting-hint', id: 'vlens-dir-hint' }, t('saveDirHint')),
-              savedMarkLoose('downloadDir'),
+    // 渲染：设置
+    // ===================================================================
+    function renderSettings(settings, signature, viewButton) {
+      var { state: s, patch, settingsBusy, saveSetting, applyBrowser, loadState, loadSettings, startQr, logoutBili, saveBiliCookie } = settings
+      var stt = s.status || {}
+      var logged = Boolean(stt.login && stt.login.login)
+      var loginTxt = t('loginLoading')
+      if (s.statusErr) loginTxt = t('stateLoadFailed')
+      else if (s.status) loginTxt = logged ? t('loggedIn', { name: (stt.login && stt.login.uname) || '' }) : t('loggedOut')
+      var proxyTxt = s.statusErr ? t('stateLoadFailed') : t('statusLoading')
+      var proxyTone = 'idle'
+      if (!s.statusErr && s.status) {
+        if (stt.proxy && stt.proxy.url) {
+          proxyTxt = (stt.proxy.source === 'system' ? t('proxySystem') + ' · ' : '') + stt.proxy.url + ' · ' + (stt.proxy.alive ? t('proxyOnline') : t('proxyOffline'))
+          proxyTone = stt.proxy.alive ? 'success' : 'warn'
+        } else proxyTxt = t('proxyNone')
+      }
+      var errField = ''
+      if (s.settingsErr) {
+        if (/保存目录|downloadDir|save folder/i.test(s.settingsErr)) errField = 'downloadDir'
+        else if (/代理|proxy/i.test(s.settingsErr)) errField = 'proxy'
+        else if (/Cookie 文件|cookie file/i.test(s.settingsErr)) errField = 'cookiesFile'
+        else if (/浏览器|browser/i.test(s.settingsErr)) errField = 'cookiesFromBrowser'
+      }
+      function saveBtn(key, onClick, idleLabel, busyLabel) {
+        var busy = s.settingsSaving === key
+        return h('button', {
+          type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, onClick: onClick,
+        }, busy
+          ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, busyLabel || t('saving')))
+          : idleLabel || t('save'))
+      }
+      function savedMark(key) {
+        return s.settingsSaved === key ? h('span', { className: 'vlens-setting-saved', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null
+      }
+      function savedMarkLoose(key) {
+        var m = savedMark(key)
+        return m
+      }
+      var brOptions = [['', t('browserNone')], ['chrome', 'Chrome'], ['edge', 'Edge'], ['firefox', 'Firefox'], ['brave', 'Brave']]
+      var brKnown = brOptions.some(function (o) { return o[0] === s.browserDraft })
+      if (!brKnown && s.browserDraft) brOptions = brOptions.concat([[s.browserDraft, s.browserDraft]])
+      var qrBusy = s.qrState === 'starting'
+      var qrActive = s.qrState === 'waiting' || s.qrState === 'scanned'
+      var qrBtnLabel = qrActive ? t('qrRegenerate') : (s.qrState === 'expired' || s.qrState === 'error' ? t('qrRegenerate') : t('qrStart'))
+      var loginNote = s.loginNote || (s.qrState === 'ok' ? t('qrOk') : '')
+      var cardSave = h('section', { className: 'vlens-card vlens-settings-card' },
+        h('h2', { className: 'vlens-settings-card-title' }, t('sectionSaveNetwork')),
+        h('div', { className: 'vlens-setting-row' },
+          h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-dir' }, t('saveDir')),
+          h('div', { className: 'vlens-setting-control' },
+            h('div', { className: 'vlens-setting-line' },
+              h('input', { id: 'vlens-dir', className: 'vlens-input', value: s.dirDraft, spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'downloadDir' ? 'true' : 'false', 'aria-describedby': 'vlens-dir-hint', onChange: function (e) { patch({ dirDraft: e.target.value, settingsSaved: '' }) } }),
+              saveBtn('downloadDir', function () { saveSetting('downloadDir', { downloadDir: String(s.dirDraft || '').trim() }) }),
             ),
+            h('p', { className: 'vlens-setting-hint', id: 'vlens-dir-hint' }, t('saveDirHint')),
+            savedMarkLoose('downloadDir'),
           ),
-          h('div', { className: 'vlens-setting-row' },
-            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-proxy' }, t('proxy')),
-            h('div', { className: 'vlens-setting-control' },
-              h('div', { className: 'vlens-setting-line' },
-                h('input', { id: 'vlens-proxy', className: 'vlens-input', value: s.proxyDraft, placeholder: 'http://127.0.0.1:7897', spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'proxy' ? 'true' : 'false', 'aria-describedby': 'vlens-proxy-hint', onChange: function (e) { patch({ proxyDraft: e.target.value, settingsSaved: '' }) } }),
-                saveBtn('proxy', function () { saveSetting('proxy', { proxy: String(s.proxyDraft || '').trim() }) }, t('apply'), t('applying')),
-              ),
-              h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
-                h('span', { className: 'vlens-dot is-' + proxyTone, 'aria-hidden': 'true' }),
-                h('span', null, proxyTxt),
-              ),
-              h('p', { className: 'vlens-setting-hint', id: 'vlens-proxy-hint' }, t('proxyHint')),
-              savedMarkLoose('proxy'),
+        ),
+        h('div', { className: 'vlens-setting-row' },
+          h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-proxy' }, t('proxy')),
+          h('div', { className: 'vlens-setting-control' },
+            h('div', { className: 'vlens-setting-line' },
+              h('input', { id: 'vlens-proxy', className: 'vlens-input', value: s.proxyDraft, placeholder: 'http://127.0.0.1:7897', spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'proxy' ? 'true' : 'false', 'aria-describedby': 'vlens-proxy-hint', onChange: function (e) { patch({ proxyDraft: e.target.value, settingsSaved: '' }) } }),
+              saveBtn('proxy', function () { saveSetting('proxy', { proxy: String(s.proxyDraft || '').trim() }) }, t('apply'), t('applying')),
             ),
+            h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
+              h('span', { className: 'vlens-dot is-' + proxyTone, 'aria-hidden': 'true' }),
+              h('span', null, proxyTxt),
+            ),
+            h('p', { className: 'vlens-setting-hint', id: 'vlens-proxy-hint' }, t('proxyHint')),
+            savedMarkLoose('proxy'),
           ),
-        )
-        var qrBox = null
-        if (s.qrState !== 'idle' && s.qrState !== 'ok') {
-          var qrStatus = ''
-          if (s.qrState === 'starting') qrStatus = t('qrStarting')
-          else if (s.qrState === 'waiting') qrStatus = t('qrWaiting')
-          else if (s.qrState === 'scanned') qrStatus = t('qrScanned')
-          else if (s.qrState === 'expired') qrStatus = t('qrExpired')
-          else if (s.qrState === 'error') qrStatus = s.qrMsg || t('qrFailed')
-          var showImg = s.qr && s.qr.svg && (s.qrState === 'waiting' || s.qrState === 'scanned')
-          qrBox = h('div', { className: 'vlens-qr-box' },
-            showImg ? h('img', { className: 'vlens-qr-img', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.qr.svg), alt: t('qrAlt') }) : null,
-            h('div', { className: 'vlens-qr-info' },
-              h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px' } },
-                s.qrState === 'starting' ? h('span', { className: 'vlens-spinner' }) : null,
-                h('span', null, qrStatus),
-              ),
-              showImg ? h('p', { className: 'vlens-setting-hint', style: { margin: 0 } }, t('qrHint')) : null,
-              (s.qrState === 'expired' || s.qrState === 'error') ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: startQr }, icon('refresh', 13), h('span', null, t('qrRegenerate'))) : null,
+        ),
+      )
+      var qrBox = null
+      if (s.qrState !== 'idle' && s.qrState !== 'ok') {
+        var qrStatus = ''
+        if (s.qrState === 'starting') qrStatus = t('qrStarting')
+        else if (s.qrState === 'waiting') qrStatus = t('qrWaiting')
+        else if (s.qrState === 'scanned') qrStatus = t('qrScanned')
+        else if (s.qrState === 'expired') qrStatus = t('qrExpired')
+        else if (s.qrState === 'error') qrStatus = s.qrMsg || t('qrFailed')
+        var showImg = s.qr && s.qr.svg && (s.qrState === 'waiting' || s.qrState === 'scanned')
+        qrBox = h('div', { className: 'vlens-qr-box' },
+          showImg ? h('img', { className: 'vlens-qr-img', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.qr.svg), alt: t('qrAlt') }) : null,
+          h('div', { className: 'vlens-qr-info' },
+            h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px' } },
+              s.qrState === 'starting' ? h('span', { className: 'vlens-spinner' }) : null,
+              h('span', null, qrStatus),
             ),
-          )
-        }
-        var loginCard = h('section', { className: 'vlens-card vlens-settings-card' },
-          h('h2', { className: 'vlens-settings-card-title' }, t('sectionCookies')),
-          h('div', { className: 'vlens-setting-row' },
-            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-cookiefile' }, t('cookieFile')),
-            h('div', { className: 'vlens-setting-control' },
-              h('div', { className: 'vlens-setting-line' },
-                h('input', { id: 'vlens-cookiefile', className: 'vlens-input', value: s.cookieFileDraft, placeholder: t('cookieFilePlaceholder'), spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'cookiesFile' ? 'true' : 'false', 'aria-describedby': 'vlens-cookiefile-hint', onChange: function (e) { patch({ cookieFileDraft: e.target.value, settingsSaved: '' }) } }),
-                saveBtn('cookiesFile', function () { saveSetting('cookiesFile', { cookiesFile: String(s.cookieFileDraft || '').trim() }) }),
-              ),
-              h('p', { className: 'vlens-setting-hint', id: 'vlens-cookiefile-hint' }, t('cookieFileHint')),
-              savedMarkLoose('cookiesFile'),
-            ),
-          ),
-          h('div', { className: 'vlens-setting-row' },
-            h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-browser' }, t('browserCookie')),
-            h('div', { className: 'vlens-setting-control' },
-              h('div', { className: 'vlens-setting-line' },
-                h('select', { id: 'vlens-browser', className: 'vlens-select', style: { flex: 1, height: 34 }, value: s.browserDraft, 'aria-describedby': 'vlens-browser-hint', onChange: function (e) { patch({ browserDraft: e.target.value, settingsSaved: '' }) } },
-                  brOptions.map(function (o, i) { return h('option', { key: 'br' + i, value: o[0] }, o[1]) })),
-                saveBtn('cookiesFromBrowser', applyBrowser, t('apply'), t('applying')),
-              ),
-              h('p', { className: 'vlens-setting-hint', id: 'vlens-browser-hint' }, t('browserCookieHint')),
-              savedMarkLoose('cookiesFromBrowser'),
-            ),
-          ),
-          h('div', { className: 'vlens-setting-row' },
-            h('div', { className: 'vlens-setting-label' }, t('sectionLogin')),
-            h('div', { className: 'vlens-setting-control' },
-              h('div', { className: 'vlens-login-row' },
-                h('span', { className: 'vlens-dot is-' + (logged ? 'success' : 'idle'), 'aria-hidden': 'true' }),
-                h('span', { className: 'vlens-hint-inline' }, loginTxt),
-                logged
-                  ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.loginSaving === 'logout', onClick: logoutBili }, s.loginSaving === 'logout' ? t('loggingOut') : t('logout'))
-                  : h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: qrBusy, onClick: startQr }, qrBusy ? t('qrStarting') : qrBtnLabel),
-              ),
-              loginNote ? h('div', { className: 'vlens-login-note', role: 'status' }, loginNote) : null,
-              s.loginErr ? h('div', { className: 'vlens-alert', role: 'alert' }, h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)), h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.loginErr))) : null,
-              qrBox,
-              h('div', { style: { marginTop: '10px' } },
-                h('label', { className: 'vlens-field-label', htmlFor: 'vlens-cookie' }, t('pasteCookie')),
-                h('textarea', { id: 'vlens-cookie', className: 'vlens-textarea', value: s.cookieDraft, placeholder: t('pasteCookiePlaceholder'), spellCheck: false, onChange: function (e) { patch({ cookieDraft: e.target.value }) } }),
-                h('div', { style: { marginTop: '6px' } },
-                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving, onClick: saveBiliCookie }, s.cookieSaving ? t('cookieSaving') : t('saveCookie')),
-                ),
-              ),
-              h('p', { className: 'vlens-setting-hint', style: { marginTop: '6px' } }, t('engineNote')),
-            ),
+            showImg ? h('p', { className: 'vlens-setting-hint', style: { margin: 0 } }, t('qrHint')) : null,
+            (s.qrState === 'expired' || s.qrState === 'error') ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: startQr }, icon('refresh', 13), h('span', null, t('qrRegenerate'))) : null,
           ),
         )
-        var engineCard = h('section', { className: 'vlens-card vlens-settings-card' },
-          h('h2', { className: 'vlens-settings-card-title' }, t('sectionEngine')),
-          s.statusErr
-            ? h('div', { className: 'vlens-alert', role: 'alert' },
-              h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
-              h('div', { className: 'vlens-alert-body' },
-                h('div', { className: 'vlens-alert-msg' }, s.statusErr),
-                h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadState }, t('retry'))),
-              ))
-            : !s.status
-              ? h('div', { className: 'vlens-skel-line vlens-skel', style: { width: '60%', marginTop: '8px' } })
-              : h('div', null,
-                h('div', { className: 'vlens-engine-row' },
-                  h('span', { className: 'vlens-dot is-' + (stt.ytdlp && stt.ytdlp.ready ? 'success' : 'error'), 'aria-hidden': 'true' }),
-                  h('span', { className: 'vlens-engine-name' }, t('ytdlp')),
-                  h('span', null, stt.ytdlp && stt.ytdlp.ready ? (t('ready') + (stt.ytdlp.version ? ' · ' + stt.ytdlp.version : '')) : t('notReady')),
-                ),
-                h('div', { className: 'vlens-engine-row' },
-                  h('span', { className: 'vlens-dot is-' + (stt.ffmpeg && stt.ffmpeg.ready ? 'success' : 'error'), 'aria-hidden': 'true' }),
-                  h('span', { className: 'vlens-engine-name' }, t('ffmpeg')),
-                  h('span', null, stt.ffmpeg && stt.ffmpeg.ready ? t('ready') : t('notReady')),
-                  stt.ffmpeg && stt.ffmpeg.ready && stt.ffmpeg.path ? h('span', { className: 'vlens-engine-path', title: stt.ffmpeg.path }, stt.ffmpeg.path) : null,
-                ),
+      }
+      var loginCard = h('section', { className: 'vlens-card vlens-settings-card' },
+        h('h2', { className: 'vlens-settings-card-title' }, t('sectionCookies')),
+        h('div', { className: 'vlens-setting-row' },
+          h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-cookiefile' }, t('cookieFile')),
+          h('div', { className: 'vlens-setting-control' },
+            h('div', { className: 'vlens-setting-line' },
+              h('input', { id: 'vlens-cookiefile', className: 'vlens-input', value: s.cookieFileDraft, placeholder: t('cookieFilePlaceholder'), spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'cookiesFile' ? 'true' : 'false', 'aria-describedby': 'vlens-cookiefile-hint', onChange: function (e) { patch({ cookieFileDraft: e.target.value, settingsSaved: '' }) } }),
+              saveBtn('cookiesFile', function () { saveSetting('cookiesFile', { cookiesFile: String(s.cookieFileDraft || '').trim() }) }),
+            ),
+            h('p', { className: 'vlens-setting-hint', id: 'vlens-cookiefile-hint' }, t('cookieFileHint')),
+            savedMarkLoose('cookiesFile'),
+          ),
+        ),
+        h('div', { className: 'vlens-setting-row' },
+          h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-browser' }, t('browserCookie')),
+          h('div', { className: 'vlens-setting-control' },
+            h('div', { className: 'vlens-setting-line' },
+              h('select', { id: 'vlens-browser', className: 'vlens-select', style: { flex: 1, height: 34 }, value: s.browserDraft, 'aria-describedby': 'vlens-browser-hint', onChange: function (e) { patch({ browserDraft: e.target.value, settingsSaved: '' }) } },
+                brOptions.map(function (o, i) { return h('option', { key: 'br' + i, value: o[0] }, o[1]) })),
+              saveBtn('cookiesFromBrowser', applyBrowser, t('apply'), t('applying')),
+            ),
+            h('p', { className: 'vlens-setting-hint', id: 'vlens-browser-hint' }, t('browserCookieHint')),
+            savedMarkLoose('cookiesFromBrowser'),
+          ),
+        ),
+        h('div', { className: 'vlens-setting-row' },
+          h('div', { className: 'vlens-setting-label' }, t('sectionLogin')),
+          h('div', { className: 'vlens-setting-control' },
+            h('div', { className: 'vlens-login-row' },
+              h('span', { className: 'vlens-dot is-' + (logged ? 'success' : 'idle'), 'aria-hidden': 'true' }),
+              h('span', { className: 'vlens-hint-inline' }, loginTxt),
+              logged
+                ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving || s.loginSaving === 'logout', onClick: logoutBili }, s.loginSaving === 'logout' ? t('loggingOut') : t('logout'))
+                : h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving || qrBusy, onClick: startQr }, qrBusy ? t('qrStarting') : qrBtnLabel),
+            ),
+            loginNote ? h('div', { className: 'vlens-login-note', role: 'status' }, loginNote) : null,
+            s.loginErr ? h('div', { className: 'vlens-alert', role: 'alert' }, h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)), h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.loginErr))) : null,
+            qrBox,
+            h('div', { style: { marginTop: '10px' } },
+              h('label', { className: 'vlens-field-label', htmlFor: 'vlens-cookie' }, t('pasteCookie')),
+              qrActive || qrBusy ? h('p', { className: 'vlens-setting-hint' }, t('qrSwitch')) : null,
+              h('textarea', { id: 'vlens-cookie', className: 'vlens-textarea', value: s.cookieDraft, placeholder: t('pasteCookiePlaceholder'), spellCheck: false, onChange: function (e) { patch({ cookieDraft: e.target.value }) } }),
+              h('div', { style: { marginTop: '6px' } },
+                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving || Boolean(s.loginSaving), onClick: saveBiliCookie }, s.cookieSaving ? t('cookieSaving') : t('saveCookie')),
               ),
-        )
-        var top = [h('div', { key: 'title' }, h('h2', { className: 'vlens-settings-title' }, t('settingsTitle')), h('p', { className: 'vlens-settings-desc' }, t('settingsDesc')))]
-        if (s.settingsErr) {
-          top.push(h('div', { key: 'err', className: 'vlens-alert', role: 'alert' },
-            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
-            h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.settingsErr))))
-        }
-        if (s.settingsLoadErr) {
-          top.push(h('div', { key: 'lerr', className: 'vlens-alert', role: 'alert' },
+            ),
+            h('p', { className: 'vlens-setting-hint', style: { marginTop: '6px' } }, t('engineNote')),
+          ),
+        ),
+      )
+      var engineCard = h('section', { className: 'vlens-card vlens-settings-card' },
+        h('h2', { className: 'vlens-settings-card-title' }, t('sectionEngine')),
+        s.statusErr
+          ? h('div', { className: 'vlens-alert', role: 'alert' },
             h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
             h('div', { className: 'vlens-alert-body' },
-              h('div', { className: 'vlens-alert-title' }, t('settingsLoadFailed')),
-              h('div', { className: 'vlens-alert-msg' }, s.settingsLoadErr),
-              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: function () { loadSettings() } }, t('retry'))))))
-        }
-        if (!s.settings && !s.settingsLoadErr) {
-          top.push(h('div', { key: 'skel', className: 'vlens-card' },
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '38%', height: '14px' } }),
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '34px', marginTop: '14px' } }),
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '34px', marginTop: '10px' } })))
-        } else if (s.settings) {
-          top.push(cardSave, loginCard, engineCard)
-        }
-        return h('div', { key: 'settings', className: 'vlens-body' },
-          h('div', { className: 'vlens-settings-wrap' }, h('header', { className: 'vlens-settings-head' }, signature, viewButton), top),
-        )
+              h('div', { className: 'vlens-alert-msg' }, s.statusErr),
+              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadState }, t('retry'))),
+            ))
+          : !s.status
+            ? h('div', { className: 'vlens-skel-line vlens-skel', style: { width: '60%', marginTop: '8px' } })
+            : h('div', null,
+              h('div', { className: 'vlens-engine-row' },
+                h('span', { className: 'vlens-dot is-' + (stt.ytdlp && stt.ytdlp.ready ? 'success' : 'error'), 'aria-hidden': 'true' }),
+                h('span', { className: 'vlens-engine-name' }, t('ytdlp')),
+                h('span', null, stt.ytdlp && stt.ytdlp.ready ? (t('ready') + (stt.ytdlp.version ? ' · ' + stt.ytdlp.version : '')) : t('notReady')),
+              ),
+              h('div', { className: 'vlens-engine-row' },
+                h('span', { className: 'vlens-dot is-' + (stt.ffmpeg && stt.ffmpeg.ready ? 'success' : 'error'), 'aria-hidden': 'true' }),
+                h('span', { className: 'vlens-engine-name' }, t('ffmpeg')),
+                h('span', null, stt.ffmpeg && stt.ffmpeg.ready ? t('ready') : t('notReady')),
+                stt.ffmpeg && stt.ffmpeg.ready && stt.ffmpeg.path ? h('span', { className: 'vlens-engine-path', title: stt.ffmpeg.path }, stt.ffmpeg.path) : null,
+              ),
+            ),
+      )
+      var top = [h('div', { key: 'title' }, h('h2', { className: 'vlens-settings-title' }, t('settingsTitle')), h('p', { className: 'vlens-settings-desc' }, t('settingsDesc')))]
+      if (s.settingsErr) {
+        top.push(h('div', { key: 'err', className: 'vlens-alert', role: 'alert' },
+          h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+          h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.settingsErr))))
       }
-
-      // ===================================================================
-      // 渲染：主视图组件
-      // ===================================================================
-      function emptyFrame(kind) {
-        return h('div', { className: 'vlens-empty' },
-          h('svg', { className: 'vlens-arch', width: 108, height: 58, viewBox: '0 0 108 58', fill: 'none', stroke: 'currentColor',
-            strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
-            h('path', { d: 'M7 50h94M22 54h63M18 50V35c30-3 46-13 67-30v45M26 50V34m53 16V10', opacity: .63 }),
-            h('path', { d: 'M18 35c30-3 46-13 67-30v45H18Z', stroke: 'none', fill: 'currentColor', opacity: .07 }),
-            h('circle', { cx: 39, cy: 16, r: 8, fill: 'currentColor', opacity: .35 }),
-            h('path', { strokeWidth: 1.6, d: kind === 'queue' ? 'M59 25v15m-6-6 6 6 6-6m-15 9h18' : 'M49 42V30h8l3 3h9v9z' })),
-          h('p', { className: 'vlens-empty-title' }, kind === 'queue' ? t('queueEmptyTitle') : t('historyEmptyTitle')),
-          h('p', { className: 'vlens-empty-desc' }, kind === 'queue' ? t('queueEmptyDesc') : t('historyEmptyDesc')))
-      }
-
-      function renderParseError() {
-        var msg = String(s.parseErr || t('parseFailed'))
-        var long = msg.length > 80 || msg.indexOf('\n') >= 0
-        return h('div', { className: 'vlens-alert', role: 'alert', style: { marginTop: '12px' } },
-          h('span', { className: 'vlens-alert-icon' }, icon('alert', 16)),
+      if (s.settingsLoadErr) {
+        top.push(h('div', { key: 'lerr', className: 'vlens-alert', role: 'alert' },
+          h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
           h('div', { className: 'vlens-alert-body' },
-            h('p', { className: 'vlens-alert-title' }, t('parseFailed')),
-            h('p', { className: 'vlens-alert-msg' }, long ? msg.split('\n')[0].slice(0, 80) + '…' : msg),
-            long ? h('details', { className: 'vlens-alert-details' },
-              h('summary', null, t('showDetails')),
-              h('pre', null, msg)) : null,
-            h('div', { className: 'vlens-alert-actions' },
-              h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: doProbe }, icon('refresh', 13), h('span', null, t('retry'))),
-            ),
-          ),
-        )
+            h('div', { className: 'vlens-alert-title' }, t('settingsLoadFailed')),
+            h('div', { className: 'vlens-alert-msg' }, s.settingsLoadErr),
+            h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: function () { loadSettings() } }, t('retry'))))))
       }
-
-      function renderParsing() {
-        return h('div', { 'aria-busy': 'true' },
-          h('div', { className: 'vlens-card vlens-skeleton-card' },
-            h('div', { className: 'vlens-skel vlens-skel-cover' }),
-            h('div', { className: 'vlens-skel-lines' },
-              h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '70%' } }),
-              h('div', { className: 'vlens-skel vlens-skel-line mid' }),
-              h('div', { className: 'vlens-skel vlens-skel-line short' }),
-            ),
-          ),
-          h('p', { className: 'vlens-hint' }, t('parsingTitle') + ' ' + t('parsingHint')),
-        )
+      if (!s.settings && !s.settingsLoadErr) {
+        top.push(h('div', { key: 'skel', className: 'vlens-card' },
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '38%', height: '14px' } }),
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '34px', marginTop: '14px' } }),
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '34px', marginTop: '10px' } })))
+      } else if (s.settings) {
+        top.push(cardSave, loginCard, engineCard)
       }
+      return h('div', { key: 'settings', className: 'vlens-body' },
+        h('div', { className: 'vlens-settings-wrap' }, h('header', { className: 'vlens-settings-head' }, signature, viewButton), top),
+      )
+    }
 
-      function renderMedia(info, assets) {
-        var source = info.source || ''
-        var videos = assets.videos || []
-        var images = assets.images || []
-        var pureAudio = !videos.length && Boolean(info.hasAudio)
-        var kindLabel = images.length && !videos.length ? t('kindImages') : (pureAudio ? t('kindAudio') : (videos.length ? t('kindVideo') : ''))
-        var author = assets.author || (info.up && info.up.name) || ''
-        return h('article', { className: 'vlens-media' },
-          assets.cover
-            ? h(CoverPreview, { key: assets.cover, src: imgUrl(assets.cover) })
-            : h('div', { className: 'vlens-frame' }, h('span', { className: 'vlens-cover-fallback', 'aria-hidden': 'true' }, icon(pureAudio ? 'music' : 'video', 26))),
-          h('div', { className: 'vlens-media-body' },
-            h('div', { className: 'vlens-media-meta' },
-              h('span', { className: 'vlens-badge vlens-badge-brand' }, sourceLabel(source)),
-              kindLabel ? h('span', null, kindLabel) : null,
-              info.duration ? h('span', null, fmtDur(info.duration)) : null,
-            ),
-            h('h2', { className: 'vlens-media-title', title: info.title || '', 'aria-live': 'polite' }, info.title || t('untitled')),
-            author ? h('p', { className: 'vlens-note-line' }, author) : null,
+    // ===================================================================
+    // 渲染：主视图组件
+    // ===================================================================
+    function emptyFrame(kind) {
+      return h('div', { className: 'vlens-empty' },
+        h('svg', { className: 'vlens-arch', width: 108, height: 58, viewBox: '0 0 108 58', fill: 'none', stroke: 'currentColor',
+          strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+          h('path', { d: 'M7 50h94M22 54h63M18 50V35c30-3 46-13 67-30v45M26 50V34m53 16V10', opacity: .63 }),
+          h('path', { d: 'M18 35c30-3 46-13 67-30v45H18Z', stroke: 'none', fill: 'currentColor', opacity: .07 }),
+          h('circle', { cx: 39, cy: 16, r: 8, fill: 'currentColor', opacity: .35 }),
+          h('path', { strokeWidth: 1.6, d: kind === 'queue' ? 'M59 25v15m-6-6 6 6 6-6m-15 9h18' : 'M49 42V30h8l3 3h9v9z' })),
+        h('p', { className: 'vlens-empty-title' }, kind === 'queue' ? t('queueEmptyTitle') : t('historyEmptyTitle')),
+        h('p', { className: 'vlens-empty-desc' }, kind === 'queue' ? t('queueEmptyDesc') : t('historyEmptyDesc')))
+    }
+
+    function renderParseError(source) {
+      var { state: s, doProbe } = source
+      var msg = String(s.parseErr || t('parseFailed'))
+      var long = msg.length > 80 || msg.indexOf('\n') >= 0
+      return h('div', { className: 'vlens-alert', role: 'alert', style: { marginTop: '12px' } },
+        h('span', { className: 'vlens-alert-icon' }, icon('alert', 16)),
+        h('div', { className: 'vlens-alert-body' },
+          h('p', { className: 'vlens-alert-title' }, t('parseFailed')),
+          h('p', { className: 'vlens-alert-msg' }, long ? msg.split('\n')[0].slice(0, 80) + '…' : msg),
+          long ? h('details', { className: 'vlens-alert-details' },
+            h('summary', null, t('showDetails')),
+            h('pre', null, msg)) : null,
+          h('div', { className: 'vlens-alert-actions' },
+            h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: doProbe }, icon('refresh', 13), h('span', null, t('retry'))),
           ),
-        )
-      }
+        ),
+      )
+    }
 
-      function renderPicker(info, sel) {
-        var blocks = []
-        var videos = sel.videos, audios = sel.audios, covers = sel.covers, images = sel.images
-        var avatar = info.assets && info.assets.avatar ? info.assets.avatar : ''
+    function renderParsing() {
+      return h('div', { 'aria-busy': 'true' },
+        h('div', { className: 'vlens-card vlens-skeleton-card' },
+          h('div', { className: 'vlens-skel vlens-skel-cover' }),
+          h('div', { className: 'vlens-skel-lines' },
+            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '70%' } }),
+            h('div', { className: 'vlens-skel vlens-skel-line mid' }),
+            h('div', { className: 'vlens-skel vlens-skel-line short' }),
+          ),
+        ),
+        h('p', { className: 'vlens-hint' }, t('parsingTitle') + ' ' + t('parsingHint')),
+      )
+    }
 
-        // 下载方式（沿用上一版本的权重：第一块先决定下载内容；默认视频模式再选画质）。
-        if (sel.modes.length > 1) {
-          var modeHint = ''
-          if (sel.mode === 'audio') modeHint = t('modeAudioHint')
-          else if (sel.mode === 'none') modeHint = t('modeNoneHint')
-          blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
-            h('span', { className: 'vlens-sr' }, t('downloadMode')),
-            h('div', { className: 'vlens-seg', role: 'radiogroup', 'aria-label': t('downloadMode') },
-              sel.modes.map(function (m) {
-                return h('label', { key: m, className: 'vlens-seg-item' + (sel.mode === m ? ' is-on' : '') },
-                  h('input', {
-                    type: 'radio', className: 'vlens-seg-radio', name: 'vlens-mode', value: m,
-                    checked: sel.mode === m, onChange: function () { setPick({ mode: m }) },
-                  }),
-                  h('span', { className: 'vlens-seg-btn' }, icon(m === 'video' ? 'video' : m === 'audio' ? 'music' : 'image', 16), m === 'video' ? t('modeVideo') : (m === 'audio' ? t('modeAudio') : t('modeNone'))),
-                )
-              })),
-            modeHint ? h('p', { className: 'vlens-hint' }, modeHint) : null,
-          ))
-        } else if (sel.pureAudio) {
-          blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
-            h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('downloadMode'))),
-            h('p', { className: 'vlens-hint', style: { marginTop: 0 } }, t('pureAudioHint')),
-          ))
-        }
+    function renderMedia(info, assets) {
+      var source = info.source || ''
+      var videos = assets.videos || []
+      var images = assets.images || []
+      var pureAudio = !videos.length && Boolean(info.hasAudio)
+      var kindLabel = images.length && !videos.length ? t('kindImages') : (pureAudio ? t('kindAudio') : (videos.length ? t('kindVideo') : ''))
+      var author = assets.author || (info.up && info.up.name) || ''
+      return h('article', { className: 'vlens-media' },
+        assets.cover
+          ? h(CoverPreview, { key: assets.cover, src: imgUrl(assets.cover) })
+          : h('div', { className: 'vlens-frame' }, h('span', { className: 'vlens-cover-fallback', 'aria-hidden': 'true' }, icon(pureAudio ? 'music' : 'video', 26))),
+        h('div', { className: 'vlens-media-body' },
+          h('div', { className: 'vlens-media-meta' },
+            h('span', { className: 'vlens-badge vlens-badge-brand' }, sourceLabel(source)),
+            kindLabel ? h('span', null, kindLabel) : null,
+            info.duration ? h('span', null, fmtDur(info.duration)) : null,
+          ),
+          h('h2', { className: 'vlens-media-title', title: info.title || '', 'aria-live': 'polite' }, info.title || t('untitled')),
+          author ? h('p', { className: 'vlens-note-line' }, author) : null,
+        ),
+      )
+    }
 
-        // 画质：主卡按分辨率/档位分组；帧率与编码放在「高级选项」，默认自动（推荐）。
-        if (sel.mode === 'video' && sel.groups && sel.groups.length) {
-          var groups = sel.groups
-          var shownG = visibleQualities(groups, sel.selectedGroup, s.qualitiesExpanded)
-          var showAllQ = shownG.length === groups.length
-          var chooseGroup = function (g) {
-            var fp = s.pick.fps || 'auto'
-            var cp = s.pick.codec || 'auto'
-            var pool = g.variants || []
-            if (fp !== 'auto') {
-              var pf = pool.filter(function (v) { return String(Number(v.fps) || 0) === String(Number(fp)) })
-              if (pf.length) pool = pf; else fp = 'auto'
-            }
-            var cvals = codecValues(pool)
-            if (cp !== 'auto' && cvals.indexOf(cp) < 0) cp = 'auto'
-            setPick({ group: g.key, fps: fp, codec: cp })
-          }
-          var changeFps = function (value) {
-            var g = sel.selectedGroup
-            var cp = s.pick.codec || 'auto'
-            var pool = g ? (g.variants || []) : []
-            if (value !== 'auto') {
-              var pf = pool.filter(function (v) { return String(Number(v.fps) || 0) === String(Number(value)) })
-              if (pf.length) pool = pf
-            }
-            var cvals = codecValues(pool)
-            if (cp !== 'auto' && cvals.indexOf(cp) < 0) cp = 'auto'
-            setPick({ fps: value, codec: cp })
-          }
-          var changeCodec = function (value) {
-            var g = sel.selectedGroup
-            var fp = s.pick.fps || 'auto'
-            var pool = g ? (g.variants || []) : []
-            if (value !== 'auto') {
-              var pc = pool.filter(function (v) { return String(v.codec || '') === value })
-              if (pc.length) pool = pc
-            }
-            var fvals = fpsValues(pool)
-            if (fp !== 'auto' && fvals.indexOf(Number(fp)) < 0) fp = 'auto'
-            setPick({ codec: value, fps: fp })
-          }
-          blocks.push(h('div', { className: 'vlens-picker-block', key: 'video' },
-            h('div', { className: 'vlens-block-head' },
-              h('div', { className: 'vlens-block-titlewrap' },
-                h('span', { className: 'vlens-block-title' }, t('quality'), h('span', { className: 'vlens-count' }, t('qualityCount', { n: groups.length }))),
-              ),
-              groups.length > 6 ? h('button', {
-                type: 'button', className: 'vlens-inline-link', 'aria-expanded': showAllQ ? 'true' : 'false',
-                onClick: function () { patch({ qualitiesExpanded: !s.qualitiesExpanded }) },
-              }, showAllQ ? t('lessQualities') : t('moreQualities', { n: groups.length - shownG.length })) : null,
-            ),
-            h('div', { className: 'vlens-qgrid', role: 'radiogroup', 'aria-label': t('quality') },
-              shownG.map(function (g) {
-                var on = Boolean(sel.selectedGroup && String(sel.selectedGroup.key) === String(g.key))
-                var gv = on ? sel.selectedVariant : pickVariant(g.variants, s.pick.fps, s.pick.codec)
-                var fullLabel = g.label || gv.groupLabel || gv.label || (gv.height ? gv.height + 'P' : t('videoLabel'))
-                var labelParts = String(fullLabel).split(' ')
-                var resText = labelParts[0]
-                var restText = labelParts.slice(1).join(' ')
-                var metaParts = []
-                if (Number(gv.fps) > 0) metaParts.push(gv.fps + 'fps')
-                if (gv.codec) metaParts.push(gv.codec)
-                return h('label', { key: 'g-' + String(g.key), className: 'vlens-qcard' + (on ? ' is-on' : '') },
-                  h('input', { type: 'radio', className: 'vlens-radio', name: 'vlens-quality', checked: on, onChange: function () { chooseGroup(g) } }),
-                  h('span', { className: 'vlens-qrow' },
-                    h('span', { className: 'vlens-qname' },
-                      h('span', { className: 'vlens-qres' }, resText),
-                      restText ? h('span', { className: 'vlens-qlabel' }, restText) : null,
-                    ),
-                    h('span', { className: 'vlens-qcheck', 'aria-hidden': 'true' }, icon('check', 11)),
-                  ),
-                  h('span', { className: 'vlens-qmeta' },
-                    metaParts.length ? h('span', { className: 'vlens-qcodec' }, metaParts.join(' · ')) : null,
-                    (g === groups[0] && groups.length > 1) ? h('span', { className: 'vlens-chip-tag' }, t('recommended')) : null,
-                    g.variants.some(function (x) { return x.vip }) ? h('span', { className: 'vlens-chip-tag' }, t('vip')) : null,
-                  ),
-                  gv.size > 0 ? h('span', { className: 'vlens-estimate', title: t('streamSize', { size: fmtSize(gv.size) }),
-                    'aria-label': t('streamSize', { size: fmtSize(gv.size) }) }, '≈ ' + fmtSize(gv.size)) : null,
-                )
-              })),
-            (function () {
-              var fpsOpts = sel.fpsOptions || []
-              var codecOpts = sel.codecOptions || []
-              if (!fpsOpts.length && !codecOpts.length) return null
-              var curFps = s.pick.fps || 'auto'
-              var curCodec = s.pick.codec || 'auto'
-              if (curFps !== 'auto' && fpsOpts.indexOf(Number(curFps)) < 0) curFps = 'auto'
-              if (curCodec !== 'auto' && codecOpts.indexOf(curCodec) < 0) curCodec = 'auto'
-              var fpsControl = fpsOpts.length
-                ? h('select', { id: 'vlens-fps', className: 'vlens-select', value: curFps, onChange: function (e) { changeFps(e.target.value) } },
-                    h('option', { value: 'auto' }, t('autoRecommended')),
-                    fpsOpts.map(function (f, i) { return h('option', { key: 'fps' + i, value: String(f) }, f + ' fps') }),
-                  )
-                : h('select', { id: 'vlens-fps', className: 'vlens-select', disabled: true }, h('option', { value: 'auto' }, t('fpsUnavailable')))
-              var codecControl = codecOpts.length
-                ? h('select', { id: 'vlens-codec', className: 'vlens-select', value: curCodec, onChange: function (e) { changeCodec(e.target.value) } },
-                    h('option', { value: 'auto' }, t('autoRecommended')),
-                    codecOpts.map(function (c, i) { return h('option', { key: 'codec' + i, value: c }, c) }),
-                  )
-                : h('select', { id: 'vlens-codec', className: 'vlens-select', disabled: true }, h('option', { value: 'auto' }, t('codecUnavailable')))
-              return h('details', { className: 'vlens-adv' },
-                h('summary', null, t('advancedOptions'), ' · ', t('advancedOptionsHint')),
-                h('div', { className: 'vlens-adv-grid' },
-                  h('label', { className: 'vlens-adv-field', htmlFor: 'vlens-fps' }, t('fpsLabel'), fpsControl),
-                  h('label', { className: 'vlens-adv-field', htmlFor: 'vlens-codec' }, t('codecLabel'), codecControl),
-                ),
+    function renderPicker(source, info, sel) {
+      var { state: s, patch, setPick, toggleArr } = source
+      var blocks = []
+      var videos = sel.videos, audios = sel.audios, covers = sel.covers, images = sel.images
+      var avatar = info.assets && info.assets.avatar ? info.assets.avatar : ''
+
+      // 下载方式（沿用上一版本的权重：第一块先决定下载内容；默认视频模式再选画质）。
+      if (sel.modes.length > 1) {
+        var modeHint = ''
+        if (sel.mode === 'audio') modeHint = t('modeAudioHint')
+        else if (sel.mode === 'none') modeHint = t('modeNoneHint')
+        blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
+          h('span', { className: 'vlens-sr' }, t('downloadMode')),
+          h('div', { className: 'vlens-seg', role: 'radiogroup', 'aria-label': t('downloadMode') },
+            sel.modes.map(function (m) {
+              return h('label', { key: m, className: 'vlens-seg-item' + (sel.mode === m ? ' is-on' : '') },
+                h('input', {
+                  type: 'radio', className: 'vlens-seg-radio', name: 'vlens-mode', value: m,
+                  checked: sel.mode === m, onChange: function () { setPick({ mode: m }) },
+                }),
+                h('span', { className: 'vlens-seg-btn' }, icon(m === 'video' ? 'video' : m === 'audio' ? 'music' : 'image', 16), m === 'video' ? t('modeVideo') : (m === 'audio' ? t('modeAudio') : t('modeNone'))),
               )
-            })(),
-          ))
-        }
+            })),
+          modeHint ? h('p', { className: 'vlens-hint' }, modeHint) : null,
+        ))
+      } else if (sel.pureAudio) {
+        blocks.push(h('div', { className: 'vlens-picker-block', key: 'mode' },
+          h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('downloadMode'))),
+          h('p', { className: 'vlens-hint', style: { marginTop: 0 } }, t('pureAudioHint')),
+        ))
+      }
 
-        // 音轨
-        if (audios.length && (sel.mode === 'video' || sel.mode === 'audio')) {
-          blocks.push(h('div', { className: 'vlens-picker-block', key: 'audio' },
-            h('div', { className: 'vlens-block-head' },
-              h('span', { className: 'vlens-block-title' }, t('audioTrack')),
-              h('span', { className: 'vlens-hint-inline' }, sel.mode === 'audio' ? t('audioTrackHintAudio') : t('audioTrackHintVideo')),
-            ),
-            h('div', { className: 'vlens-audio-row' },
-              h('label', { className: 'vlens-sr', htmlFor: 'vlens-audio' }, t('audioTrack')),
-              h('select', { id: 'vlens-audio', className: 'vlens-select', value: s.pick.audioId || '', onChange: function (e) { setPick({ audioId: e.target.value }) } },
-                audios.map(function (a, i) { return h('option', { key: 'a' + i, value: a.id }, a.label || ((a.kbps || 0) + 'K')) })),
-              sel.mode === 'video' ? h('label', { className: 'vlens-check' },
-                h('input', { type: 'checkbox', checked: Boolean(s.pick.extraAudio), onChange: function (e) { var on = e.target.checked; setPick(on ? { extraAudio: true } : { extraAudio: false, audioMp3: false }) } }),
-                h('span', null, t('extraAudio')),
-              ) : null,
-              sel.mode === 'video' && s.pick.extraAudio ? h('label', { className: 'vlens-check' },
-                h('input', { type: 'checkbox', checked: Boolean(s.pick.audioMp3), onChange: function (e) { setPick({ audioMp3: e.target.checked }) } }),
-                h('span', null, t('toMp3')),
-              ) : null,
-            ),
-          ))
+      // 画质：主卡按分辨率/档位分组；帧率与编码放在「高级选项」，默认自动（推荐）。
+      if (sel.mode === 'video' && sel.groups && sel.groups.length) {
+        var groups = sel.groups
+        var shownG = visibleQualities(groups, sel.selectedGroup, s.qualitiesExpanded)
+        var showAllQ = shownG.length === groups.length
+        var chooseGroup = function (g) {
+          var fp = s.pick.fps || 'auto'
+          var cp = s.pick.codec || 'auto'
+          var pool = g.variants || []
+          if (fp !== 'auto') {
+            var pf = pool.filter(function (v) { return String(Number(v.fps) || 0) === String(Number(fp)) })
+            if (pf.length) pool = pf; else fp = 'auto'
+          }
+          var cvals = codecValues(pool)
+          if (cp !== 'auto' && cvals.indexOf(cp) < 0) cp = 'auto'
+          setPick({ group: g.key, fps: fp, codec: cp })
         }
-
-        // 图文图片
-        if (images.length) {
-          var imgSel = s.pick.imageIds || []
-          var imgCount = 0
-          for (var ii = 0; ii < images.length; ii++) if (imgSel.indexOf(images[ii].id) >= 0) imgCount += 1
-          var showAllI = s.imagesExpanded || images.length <= 12
-          var shownI = showAllI ? images : images.slice(0, 12)
-          blocks.push(h('div', { className: 'vlens-picker-block', key: 'images' },
-            h('div', { className: 'vlens-block-head' },
-              h('span', { className: 'vlens-block-title' }, t('images'), h('span', { className: 'vlens-count' }, t('imagesSelected', { n: imgCount, total: images.length }))),
-              h('div', { className: 'vlens-inline-actions' },
-                h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () { setPick({ imageIds: images.map(function (i) { return i.id }) }) } }, t('selectAll')),
-                h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () { setPick({ imageIds: [] }) } }, t('clearAll')),
+        var changeFps = function (value) {
+          var g = sel.selectedGroup
+          var cp = s.pick.codec || 'auto'
+          var pool = g ? (g.variants || []) : []
+          if (value !== 'auto') {
+            var pf = pool.filter(function (v) { return String(Number(v.fps) || 0) === String(Number(value)) })
+            if (pf.length) pool = pf
+          }
+          var cvals = codecValues(pool)
+          if (cp !== 'auto' && cvals.indexOf(cp) < 0) cp = 'auto'
+          setPick({ fps: value, codec: cp })
+        }
+        var changeCodec = function (value) {
+          var g = sel.selectedGroup
+          var fp = s.pick.fps || 'auto'
+          var pool = g ? (g.variants || []) : []
+          if (value !== 'auto') {
+            var pc = pool.filter(function (v) { return String(v.codec || '') === value })
+            if (pc.length) pool = pc
+          }
+          var fvals = fpsValues(pool)
+          if (fp !== 'auto' && fvals.indexOf(Number(fp)) < 0) fp = 'auto'
+          setPick({ codec: value, fps: fp })
+        }
+        blocks.push(h('div', { className: 'vlens-picker-block', key: 'video' },
+          h('div', { className: 'vlens-block-head' },
+            h('div', { className: 'vlens-block-titlewrap' },
+              h('span', { className: 'vlens-block-title' }, t('quality'), h('span', { className: 'vlens-count' }, t('qualityCount', { n: groups.length }))),
+            ),
+            groups.length > 6 ? h('button', {
+              type: 'button', className: 'vlens-inline-link', 'aria-expanded': showAllQ ? 'true' : 'false',
+              onClick: function () { patch({ qualitiesExpanded: !s.qualitiesExpanded }) },
+            }, showAllQ ? t('lessQualities') : t('moreQualities', { n: groups.length - shownG.length })) : null,
+          ),
+          h('div', { className: 'vlens-qgrid', role: 'radiogroup', 'aria-label': t('quality') },
+            shownG.map(function (g) {
+              var on = Boolean(sel.selectedGroup && String(sel.selectedGroup.key) === String(g.key))
+              var gv = on ? sel.selectedVariant : pickVariant(g.variants, s.pick.fps, s.pick.codec)
+              var fullLabel = g.label || gv.groupLabel || gv.label || (gv.height ? gv.height + 'P' : t('videoLabel'))
+              var labelParts = String(fullLabel).split(' ')
+              var resText = labelParts[0]
+              var restText = labelParts.slice(1).join(' ')
+              var metaParts = []
+              if (Number(gv.fps) > 0) metaParts.push(gv.fps + 'fps')
+              if (gv.codec) metaParts.push(gv.codec)
+              return h('label', { key: 'g-' + String(g.key), className: 'vlens-qcard' + (on ? ' is-on' : '') },
+                h('input', { type: 'radio', className: 'vlens-radio', name: 'vlens-quality', checked: on, onChange: function () { chooseGroup(g) } }),
+                h('span', { className: 'vlens-qrow' },
+                  h('span', { className: 'vlens-qname' },
+                    h('span', { className: 'vlens-qres' }, resText),
+                    restText ? h('span', { className: 'vlens-qlabel' }, restText) : null,
+                  ),
+                  h('span', { className: 'vlens-qcheck', 'aria-hidden': 'true' }, icon('check', 11)),
+                ),
+                h('span', { className: 'vlens-qmeta' },
+                  metaParts.length ? h('span', { className: 'vlens-qcodec' }, metaParts.join(' · ')) : null,
+                  (g === groups[0] && groups.length > 1) ? h('span', { className: 'vlens-chip-tag' }, t('recommended')) : null,
+                  g.variants.some(function (x) { return x.vip }) ? h('span', { className: 'vlens-chip-tag' }, t('vip')) : null,
+                ),
+                gv.size > 0 ? h('span', { className: 'vlens-estimate', title: t('streamSize', { size: fmtSize(gv.size) }),
+                  'aria-label': t('streamSize', { size: fmtSize(gv.size) }) }, '≈ ' + fmtSize(gv.size)) : null,
+              )
+            })),
+          (function () {
+            var fpsOpts = sel.fpsOptions || []
+            var codecOpts = sel.codecOptions || []
+            if (!fpsOpts.length && !codecOpts.length) return null
+            var curFps = s.pick.fps || 'auto'
+            var curCodec = s.pick.codec || 'auto'
+            if (curFps !== 'auto' && fpsOpts.indexOf(Number(curFps)) < 0) curFps = 'auto'
+            if (curCodec !== 'auto' && codecOpts.indexOf(curCodec) < 0) curCodec = 'auto'
+            var fpsControl = fpsOpts.length
+              ? h('select', { id: 'vlens-fps', className: 'vlens-select', value: curFps, onChange: function (e) { changeFps(e.target.value) } },
+                  h('option', { value: 'auto' }, t('autoRecommended')),
+                  fpsOpts.map(function (f, i) { return h('option', { key: 'fps' + i, value: String(f) }, f + ' fps') }),
+                )
+              : h('select', { id: 'vlens-fps', className: 'vlens-select', disabled: true }, h('option', { value: 'auto' }, t('fpsUnavailable')))
+            var codecControl = codecOpts.length
+              ? h('select', { id: 'vlens-codec', className: 'vlens-select', value: curCodec, onChange: function (e) { changeCodec(e.target.value) } },
+                  h('option', { value: 'auto' }, t('autoRecommended')),
+                  codecOpts.map(function (c, i) { return h('option', { key: 'codec' + i, value: c }, c) }),
+                )
+              : h('select', { id: 'vlens-codec', className: 'vlens-select', disabled: true }, h('option', { value: 'auto' }, t('codecUnavailable')))
+            return h('details', { className: 'vlens-adv' },
+              h('summary', null, t('advancedOptions'), ' · ', t('advancedOptionsHint')),
+              h('div', { className: 'vlens-adv-grid' },
+                h('label', { className: 'vlens-adv-field', htmlFor: 'vlens-fps' }, t('fpsLabel'), fpsControl),
+                h('label', { className: 'vlens-adv-field', htmlFor: 'vlens-codec' }, t('codecLabel'), codecControl),
               ),
+            )
+          })(),
+        ))
+      }
+
+      // 音轨
+      if (audios.length && (sel.mode === 'video' || sel.mode === 'audio')) {
+        blocks.push(h('div', { className: 'vlens-picker-block', key: 'audio' },
+          h('div', { className: 'vlens-block-head' },
+            h('span', { className: 'vlens-block-title' }, t('audioTrack')),
+            h('span', { className: 'vlens-hint-inline' }, sel.mode === 'audio' ? t('audioTrackHintAudio') : t('audioTrackHintVideo')),
+          ),
+          h('div', { className: 'vlens-audio-row' },
+            h('label', { className: 'vlens-sr', htmlFor: 'vlens-audio' }, t('audioTrack')),
+            h('select', { id: 'vlens-audio', className: 'vlens-select', value: s.pick.audioId || '', onChange: function (e) { setPick({ audioId: e.target.value }) } },
+              audios.map(function (a, i) { return h('option', { key: 'a' + i, value: a.id }, a.label || ((a.kbps || 0) + 'K')) })),
+            sel.mode === 'video' ? h('label', { className: 'vlens-check' },
+              h('input', { type: 'checkbox', checked: Boolean(s.pick.extraAudio), onChange: function (e) { var on = e.target.checked; setPick(on ? { extraAudio: true } : { extraAudio: false, audioMp3: false }) } }),
+              h('span', null, t('extraAudio')),
+            ) : null,
+            sel.mode === 'video' && s.pick.extraAudio ? h('label', { className: 'vlens-check' },
+              h('input', { type: 'checkbox', checked: Boolean(s.pick.audioMp3), onChange: function (e) { setPick({ audioMp3: e.target.checked }) } }),
+              h('span', null, t('toMp3')),
+            ) : null,
+          ),
+        ))
+      }
+
+      // 图文图片
+      if (images.length) {
+        var imgSel = s.pick.imageIds || []
+        var imgCount = 0
+        for (var ii = 0; ii < images.length; ii++) if (imgSel.indexOf(images[ii].id) >= 0) imgCount += 1
+        var showAllI = s.imagesExpanded || images.length <= 12
+        var shownI = showAllI ? images : images.slice(0, 12)
+        blocks.push(h('div', { className: 'vlens-picker-block', key: 'images' },
+          h('div', { className: 'vlens-block-head' },
+            h('span', { className: 'vlens-block-title' }, t('images'), h('span', { className: 'vlens-count' }, t('imagesSelected', { n: imgCount, total: images.length }))),
+            h('div', { className: 'vlens-inline-actions' },
+              h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () { setPick({ imageIds: images.map(function (i) { return i.id }) }) } }, t('selectAll')),
+              h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () { setPick({ imageIds: [] }) } }, t('clearAll')),
             ),
-            h('div', { className: 'vlens-thumbs' },
-              shownI.map(function (im, i) {
-                var on = imgSel.indexOf(im.id) >= 0
-                return h('label', { key: 'im' + i + '-' + im.id, className: 'vlens-thumb' + (on ? ' is-on' : ''), title: im.label || '' },
-                  h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('imageIds', im.id) }, 'aria-label': t('selectImage', { n: i + 1 }) }),
-                  h(SafeImg, { src: imgUrl(im.url), alt: t('imageAlt', { n: i + 1 }), className: 'vlens-thumb-img', fallbackClass: 'vlens-thumb-fallback' }),
-                  h('span', { className: 'vlens-thumb-idx' }, '#' + (i + 1)),
-                  on ? h('span', { className: 'vlens-thumb-check' }, icon('check', 12)) : null,
+          ),
+          h('div', { className: 'vlens-thumbs' },
+            shownI.map(function (im, i) {
+              var on = imgSel.indexOf(im.id) >= 0
+              return h('label', { key: 'im' + i + '-' + im.id, className: 'vlens-thumb' + (on ? ' is-on' : ''), title: im.label || '' },
+                h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('imageIds', im.id) }, 'aria-label': t('selectImage', { n: i + 1 }) }),
+                h(SafeImg, { src: imgUrl(im.url), alt: t('imageAlt', { n: i + 1 }), className: 'vlens-thumb-img', fallbackClass: 'vlens-thumb-fallback' }),
+                h('span', { className: 'vlens-thumb-idx' }, '#' + (i + 1)),
+                on ? h('span', { className: 'vlens-thumb-check' }, icon('check', 12)) : null,
+              )
+            })),
+          images.length > 12 ? h('div', { className: 'vlens-thumb-more' },
+            h('button', { type: 'button', className: 'vlens-inline-link', 'aria-expanded': s.imagesExpanded ? 'true' : 'false', onClick: function () { patch({ imagesExpanded: !s.imagesExpanded }) } },
+              s.imagesExpanded ? t('collapseImages') : t('showAllImages', { n: images.length }))) : null,
+        ))
+      }
+
+      // 附加素材
+      if (covers.length || avatar) {
+        blocks.push(h('div', { className: 'vlens-picker-block', key: 'attach' },
+          h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('attachments'))),
+          covers.length ? h('div', { className: 'vlens-subblock' },
+            h('div', { className: 'vlens-subblock-title' }, t('covers')),
+            h('div', { className: 'vlens-cover-opts' },
+              covers.map(function (c, i) {
+                var on = (s.pick.coverIds || []).indexOf(c.id) >= 0
+                return h('label', { key: 'cv' + i + '-' + c.id, className: 'vlens-cover-opt' + (on ? ' is-on' : ''), title: c.label || '' },
+                  h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('coverIds', c.id) }, 'aria-label': t('covers') + ' ' + (c.label || c.id) }),
+                  h(SafeImg, { src: imgUrl(c.url), alt: c.label || t('covers'), className: 'vlens-cover-thumb', fallbackClass: 'vlens-cover-thumb-fallback', iconSize: 14 }),
+                  h('span', null, c.label || c.id),
+                  on ? icon('check', 14) : null,
                 )
               })),
-            images.length > 12 ? h('div', { className: 'vlens-thumb-more' },
-              h('button', { type: 'button', className: 'vlens-inline-link', 'aria-expanded': s.imagesExpanded ? 'true' : 'false', onClick: function () { patch({ imagesExpanded: !s.imagesExpanded }) } },
-                s.imagesExpanded ? t('collapseImages') : t('showAllImages', { n: images.length }))) : null,
-          ))
-        }
-
-        // 附加素材
-        if (covers.length || avatar) {
-          blocks.push(h('div', { className: 'vlens-picker-block', key: 'attach' },
-            h('div', { className: 'vlens-block-head' }, h('span', { className: 'vlens-block-title' }, t('attachments'))),
-            covers.length ? h('div', { className: 'vlens-subblock' },
-              h('div', { className: 'vlens-subblock-title' }, t('covers')),
-              h('div', { className: 'vlens-cover-opts' },
-                covers.map(function (c, i) {
-                  var on = (s.pick.coverIds || []).indexOf(c.id) >= 0
-                  return h('label', { key: 'cv' + i + '-' + c.id, className: 'vlens-cover-opt' + (on ? ' is-on' : ''), title: c.label || '' },
-                    h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('coverIds', c.id) }, 'aria-label': t('covers') + ' ' + (c.label || c.id) }),
-                    h(SafeImg, { src: imgUrl(c.url), alt: c.label || t('covers'), className: 'vlens-cover-thumb', fallbackClass: 'vlens-cover-thumb-fallback', iconSize: 14 }),
-                    h('span', null, c.label || c.id),
-                    on ? icon('check', 14) : null,
-                  )
-                })),
-            ) : null,
-            avatar ? h('label', { className: 'vlens-check vlens-avatar-check' },
-              h('input', { type: 'checkbox', checked: Boolean(s.pick.avatar), onChange: function (e) { setPick({ avatar: e.target.checked }) } }),
-              h(SafeImg, { src: imgUrl(avatar), alt: t('avatarAlt'), className: 'vlens-avatar-img', fallbackClass: 'vlens-avatar-fallback', iconSize: 13 }),
-              h('span', null, t('avatar')),
-            ) : null,
-          ))
-        }
-
-        var stepTitle = t('stepPick')
-        if (sel.pureAudio || (sel.mode === 'audio' && sel.hasVideo)) stepTitle = t('stepPickAudio')
-        else if (!videos.length && images.length) stepTitle = t('stepPickImages')
-        else if (sel.mode === 'none' && sel.hasVideo) stepTitle = t('stepPickExtras')
-        return h('section', { className: 'vlens-picker', 'aria-label': stepTitle }, blocks)
+          ) : null,
+          avatar ? h('label', { className: 'vlens-check vlens-avatar-check' },
+            h('input', { type: 'checkbox', checked: Boolean(s.pick.avatar), onChange: function (e) { setPick({ avatar: e.target.checked }) } }),
+            h(SafeImg, { src: imgUrl(avatar), alt: t('avatarAlt'), className: 'vlens-avatar-img', fallbackClass: 'vlens-avatar-fallback', iconSize: 13 }),
+            h('span', null, t('avatar')),
+          ) : null,
+        ))
       }
 
-      function renderActionBar(sel) {
-        var noteEl = null
-        var notice = selectionNotice(sel, s.info.source, s.status)
-        var variant = sel.selectedVariant
-        var audio = sel.audios.find(function (a) { return a.id === sel.pick.audioId })
-        var details = sel.summary.slice()
-        if (audio && sel.mode === 'video') details.push(audio.label || t('audioTrack'))
-        else if (variant && variant.merge && !notice) details.push(t('tracks'))
-        if (s.submitErr) noteEl = h('p', { className: 'vlens-action-note is-error', role: 'alert' }, s.submitErr)
-        else if (s.submitNote) noteEl = h('div', { className: 'vlens-action-note is-ok', role: 'status' }, s.submitNote, ' · ',
-          h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () {
-            patch({ activity: 'queue' }); document.getElementById('vlens-queue-tab')?.focus()
-          } }, t('jumpQueue')))
-        var summary = sel.hasAny
-          ? h('span', { className: 'vlens-action-summary', 'aria-live': 'polite' }, h('strong', null, t('selectedPrefix') + ' · '), details.join(' · '))
-          : h('span', { className: 'vlens-action-summary' }, t('nothingSelected'))
-        var btn = h('button', {
-          type: 'button', className: 'vlens-btn vlens-btn-primary', disabled: s.submitBusy || !sel.hasAny || Boolean(notice && notice.blocked), onClick: doDownload,
-        },
-          s.submitBusy ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('submitting'))) : icon('download', 15),
-          s.submitBusy ? null : h('span', null, t('download')),
-        )
-        return h('div', { className: 'vlens-actionbar' },
-          h('div', { className: 'vlens-action-info' }, summary,
-            notice ? h('p', { className: 'vlens-action-note is-warn', role: 'status' }, t(notice.key)) : null, noteEl),
-          h('div', { className: 'vlens-action-buttons' }, btn),
-        )
-      }
+      var stepTitle = t('stepPick')
+      if (sel.pureAudio || (sel.mode === 'audio' && sel.hasVideo)) stepTitle = t('stepPickAudio')
+      else if (!videos.length && images.length) stepTitle = t('stepPickImages')
+      else if (sel.mode === 'none' && sel.hasVideo) stepTitle = t('stepPickExtras')
+      return h('section', { className: 'vlens-picker', 'aria-label': stepTitle }, blocks)
+    }
 
-      function renderJob(j) {
-        var stt = jobStats(j)
-        var items = stt.items
-        var isRunning = j.status === 'running'
-        var canceled = j.status === 'canceled'
-        var expanded = Boolean(s.jobExpand && s.jobExpand[j.id])
-        var action = s.jobActions.get(j.id) || {}
-        var cancelling = action.busy === 'cancel'
-        var retrying = action.busy === 'retry'
-        var hasItemErr = stt.error > 0 || j.partial === true
-        var tone = j.status === 'error' ? 'error' : (j.status === 'canceled' ? 'idle' : (isRunning ? 'running' : (hasItemErr ? 'warn' : 'success')))
-        var statusLabel = j.status === 'error' ? t('jobError') : (j.status === 'canceled' ? t('jobCanceled') : (isRunning ? t('jobRunning') : (hasItemErr ? t('jobDonePartial') : t('jobDone'))))
-        var statusIcon = isRunning ? h('span', { className: 'vlens-spinner' }) : (j.status === 'error' ? icon('alert', 13) : (j.status === 'canceled' ? icon('x', 13) : (hasItemErr ? icon('alert', 13) : icon('check', 13))))
-        var title = j.title || t('untitled')
-        var pctText = ''
-        if (isRunning) {
-          pctText = (stt.pct !== null ? stt.pct + '%' : t('itemWorking'))
-          if (stt.bytes > 0) pctText += ' · ' + t('received', { size: fmtSize(stt.bytes) })
-          if (stt.total > 1) pctText += ' · ' + t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
-          if (stt.working > 0 && items.some(function (it) { return it.status === 'muxing' })) pctText += ' · ' + t('itemMerging')
-        } else if (!canceled && stt.total > 3) {
-          pctText = t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
-          if (stt.error > 0) pctText += ' · ' + t('itemsFailed', { n: stt.error })
-        }
-        var bar = null
-        if (isRunning) {
-          var barProps = {
-            className: 'vlens-bar' + (stt.indeterminate ? ' is-indeterminate' : ''), role: 'progressbar',
-            'aria-label': t('progressLabel', { title: title }), 'aria-valuemin': 0, 'aria-valuemax': 100,
-          }
-          if (stt.pct !== null) barProps['aria-valuenow'] = stt.pct
-          else barProps['aria-valuetext'] = t('jobRunning')
-          bar = h('div', barProps, h('div', { className: 'vlens-bar-fill', style: stt.pct !== null && !stt.indeterminate ? { width: stt.pct + '%' } : undefined }))
-        }
-        var showAllItems = items.length <= 3 || expanded
-        var itemRows = !canceled && showAllItems ? items.map(function (it, idx) {
-          var ic = it.status === 'done' ? icon('check', 11) : (it.status === 'error' ? icon('alert', 11) : (it.status === 'muxing' ? h('span', { className: 'vlens-spinner' }) : h('span', { className: 'vlens-spinner' })))
-          var txt = it.status === 'done' ? '' : (it.status === 'error' ? t('itemError') : (it.status === 'muxing' ? t('itemMerging') : t('itemWorking')))
-          return h('div', { className: 'vlens-job-item' + (it.status === 'error' ? ' is-error' : ''), key: 'it' + idx },
-            ic,
-            h('span', { className: 'vlens-job-item-label', title: it.label || '' }, (it.label || it.kind || '…') + (txt ? ' · ' + txt : '')),
-            it.note ? h('span', { className: 'vlens-job-item-note' }, it.note) : null,
-            it.status === 'done' && it.file ? h('button', { type: 'button', className: 'vlens-inline-link',
-              disabled: s.opening === it.file, onClick: function () { openFile(it.file) } }, t('open')) : null,
-            it.file && s.openErrors[it.file] ? h('span', { className: 'vlens-row-error', role: 'alert' }, s.openErrors[it.file]) : null,
-            it.status === 'error' && it.error && !(j.status === 'error' && items.length === 1) ? h('span', { className: 'vlens-job-item-error', title: it.error }, it.error) : null,
-          )
-        }) : []
-        var itemsToggle = !canceled && items.length > 3
-          ? h('div', { className: 'vlens-job-actions' },
-            h('button', { type: 'button', className: 'vlens-inline-link', 'aria-expanded': expanded ? 'true' : 'false', onClick: function () { toggleJob(j.id) } },
-              expanded ? t('hideItems') : t('showItems', { n: items.length }))) : null
-        var errText = canceled ? '' : (j.error || '')
-        if (!canceled && j.status === 'error' && !errText) {
-          for (var ei = 0; ei < items.length; ei++) if (items[ei].error) { errText = items[ei].error; break }
-        }
-        var firstItemErr = ''
-        if (!canceled && j.status !== 'error' && stt.error > 0) {
-          for (var fi = 0; fi < items.length; fi++) if (items[fi].error) { firstItemErr = items[fi].error; break }
-        }
-        var retryable = j.status === 'error' && s.retryPayloads.has(j.id)
-        var actions = []
-        if (retryable) actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: retrying, onClick: function () { runJobAction(j.id, 'retry') } }, icon('refresh', 13), h('span', null, retrying ? t('retrying') : t('retryJob'))))
-        return h('article', { className: 'vlens-job', key: j.id },
-          h('div', { className: 'vlens-job-top' },
-            h('span', { className: 'vlens-job-title', title: title }, title),
-            h('span', { className: 'vlens-status is-' + tone, 'aria-live': 'polite' }, statusIcon, h('span', null, statusLabel)),
-            isRunning ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: cancelling, onClick: function () { runJobAction(j.id, 'cancel') } }, cancelling ? t('canceling') : t('cancel')) : null,
-          ),
-          bar,
-          pctText ? h('div', { className: 'vlens-job-meta' }, h('span', null, pctText)) : null,
-          itemRows.length ? h('div', { className: 'vlens-job-items' + (items.length > 3 ? ' is-scroll' : '') }, itemRows) : null,
-          errText ? h('div', { className: 'vlens-job-error', title: errText }, errText) : null,
-          firstItemErr ? h('div', { className: 'vlens-job-error', title: firstItemErr }, t('itemsFailed', { n: stt.error }) + '：' + firstItemErr) : null,
-          itemsToggle,
-          action.error ? h('div', { className: 'vlens-job-error', role: 'alert' }, action.error) : null,
-          action.note ? h('div', { className: 'vlens-action-note is-ok', role: 'status' }, action.note) : null,
-          actions.length ? h('div', { className: 'vlens-job-actions' }, actions) : null,
-        )
-      }
+    function renderActionBar(source, sel, status, queue) {
+      var { state: s, doDownload } = source
+      var noteEl = null
+      var notice = selectionNotice(sel, s.info.source, status)
+      var variant = sel.selectedVariant
+      var audio = sel.audios.find(function (a) { return a.id === sel.pick.audioId })
+      var details = sel.summary.slice()
+      if (audio && sel.mode === 'video') details.push(audio.label || t('audioTrack'))
+      else if (variant && variant.merge && !notice) details.push(t('tracks'))
+      if (s.submitErr) noteEl = h('p', { className: 'vlens-action-note is-error', role: 'alert' }, s.submitErr)
+      else if (s.submitNote) noteEl = h('div', { className: 'vlens-action-note is-ok', role: 'status' }, s.submitNote, ' · ',
+        h('button', { type: 'button', className: 'vlens-inline-link', onClick: function () {
+          queue.patch({ activity: 'queue' }); document.getElementById('vlens-queue-tab')?.focus()
+        } }, t('jumpQueue')))
+      var summary = sel.hasAny
+        ? h('span', { className: 'vlens-action-summary', 'aria-live': 'polite' }, h('strong', null, t('selectedPrefix') + ' · '), details.join(' · '))
+        : h('span', { className: 'vlens-action-summary' }, t('nothingSelected'))
+      var btn = h('button', {
+        type: 'button', className: 'vlens-btn vlens-btn-primary', disabled: s.submitBusy || !sel.hasAny || Boolean(notice && notice.blocked), onClick: doDownload,
+      },
+        s.submitBusy ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, t('submitting'))) : icon('download', 15),
+        s.submitBusy ? null : h('span', null, t('download')),
+      )
+      return h('div', { className: 'vlens-actionbar' },
+        h('div', { className: 'vlens-action-info' }, summary,
+          notice ? h('p', { className: 'vlens-action-note is-warn', role: 'status' }, t(notice.key)) : null, noteEl),
+        h('div', { className: 'vlens-action-buttons' }, btn),
+      )
+    }
 
-      function renderQueue() {
-        var jobs = (s.jobs || []).slice().sort(function (a, b) {
-          var ra = a.status === 'running' ? 1 : 0, rb = b.status === 'running' ? 1 : 0
-          if (ra !== rb) return rb - ra
-          return (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0)
-        })
-        var body
-        if (!s.jobsLoaded && !s.jobsErr) {
-          body = h('div', null,
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '44px', marginBottom: '8px' } }),
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '44px' } }))
-        } else if (s.jobsErr && jobs.length === 0) {
-          body = h('div', { className: 'vlens-alert', role: 'alert' },
-            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
-            h('div', { className: 'vlens-alert-body' },
-              h('div', { className: 'vlens-alert-title' }, t('queueLoadFailed')),
-              h('div', { className: 'vlens-alert-msg' }, s.jobsErr),
-              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadJobs }, t('retry')))))
-        } else if (jobs.length === 0) {
-          body = emptyFrame('queue')
-        } else {
-          body = h('div', { className: 'vlens-queue-list' }, jobs.map(renderJob))
-        }
-        return h('section', { 'aria-labelledby': 'vlens-queue-tab' },
-          s.queueErr ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.queueErr)) : null,
-          s.jobsErr && jobs.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.jobsErr)) : null,
-          body,
-        )
+    function renderJob(queue, files, j) {
+      var { state: s, toggleJob, runJobAction } = queue
+      var stt = jobStats(j)
+      var items = stt.items
+      var isRunning = j.status === 'running'
+      var canceled = j.status === 'canceled'
+      var expanded = Boolean(s.jobExpand && s.jobExpand[j.id])
+      var action = s.jobActions.get(j.id) || {}
+      var cancelling = action.busy === 'cancel'
+      var retrying = action.busy === 'retry'
+      var hasItemErr = stt.error > 0 || j.partial === true
+      var tone = j.status === 'error' ? 'error' : (j.status === 'canceled' ? 'idle' : (isRunning ? 'running' : (hasItemErr ? 'warn' : 'success')))
+      var statusLabel = j.status === 'error' ? t('jobError') : (j.status === 'canceled' ? t('jobCanceled') : (isRunning ? t('jobRunning') : (hasItemErr ? t('jobDonePartial') : t('jobDone'))))
+      var statusIcon = isRunning ? h('span', { className: 'vlens-spinner' }) : (j.status === 'error' ? icon('alert', 13) : (j.status === 'canceled' ? icon('x', 13) : (hasItemErr ? icon('alert', 13) : icon('check', 13))))
+      var title = j.title || t('untitled')
+      var pctText = ''
+      if (isRunning) {
+        pctText = (stt.pct !== null ? stt.pct + '%' : t('itemWorking'))
+        if (stt.bytes > 0) pctText += ' · ' + t('received', { size: fmtSize(stt.bytes) })
+        if (stt.total > 1) pctText += ' · ' + t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
+        if (stt.working > 0 && items.some(function (it) { return it.status === 'muxing' })) pctText += ' · ' + t('itemMerging')
+      } else if (!canceled && stt.total > 3) {
+        pctText = t('itemsProgress', { done: stt.done + stt.error, total: stt.total })
+        if (stt.error > 0) pctText += ' · ' + t('itemsFailed', { n: stt.error })
       }
+      var bar = null
+      if (isRunning) {
+        var barProps = {
+          className: 'vlens-bar' + (stt.indeterminate ? ' is-indeterminate' : ''), role: 'progressbar',
+          'aria-label': t('progressLabel', { title: title }), 'aria-valuemin': 0, 'aria-valuemax': 100,
+        }
+        if (stt.pct !== null) barProps['aria-valuenow'] = stt.pct
+        else barProps['aria-valuetext'] = t('jobRunning')
+        bar = h('div', barProps, h('div', { className: 'vlens-bar-fill', style: stt.pct !== null && !stt.indeterminate ? { width: stt.pct + '%' } : undefined }))
+      }
+      var showAllItems = items.length <= 3 || expanded
+      var itemRows = !canceled && showAllItems ? items.map(function (it, idx) {
+        var open = files.state.openActions.get(it.file) || {}
+        var ic = it.status === 'done' ? icon('check', 11) : (it.status === 'error' ? icon('alert', 11) : (it.status === 'muxing' ? h('span', { className: 'vlens-spinner' }) : h('span', { className: 'vlens-spinner' })))
+        var txt = it.status === 'done' ? '' : (it.status === 'error' ? t('itemError') : (it.status === 'muxing' ? t('itemMerging') : t('itemWorking')))
+        return h('div', { className: 'vlens-job-item' + (it.status === 'error' ? ' is-error' : ''), key: 'it' + idx },
+          ic,
+          h('span', { className: 'vlens-job-item-label', title: it.label || '' }, (it.label || it.kind || '…') + (txt ? ' · ' + txt : '')),
+          it.note ? h('span', { className: 'vlens-job-item-note' }, it.note) : null,
+          it.status === 'done' && it.file ? h('button', { type: 'button', className: 'vlens-inline-link',
+            disabled: open.busy, onClick: function () { files.openFile(it.file) } }, t('open')) : null,
+          open.error ? h('span', { className: 'vlens-row-error', role: 'alert' }, open.error) : null,
+          it.status === 'error' && it.error && !(j.status === 'error' && items.length === 1) ? h('span', { className: 'vlens-job-item-error', title: it.error }, it.error) : null,
+        )
+      }) : []
+      var itemsToggle = !canceled && items.length > 3
+        ? h('div', { className: 'vlens-job-actions' },
+          h('button', { type: 'button', className: 'vlens-inline-link', 'aria-expanded': expanded ? 'true' : 'false', onClick: function () { toggleJob(j.id) } },
+            expanded ? t('hideItems') : t('showItems', { n: items.length }))) : null
+      var errText = canceled ? '' : (j.error || '')
+      if (!canceled && j.status === 'error' && !errText) {
+        for (var ei = 0; ei < items.length; ei++) if (items[ei].error) { errText = items[ei].error; break }
+      }
+      var firstItemErr = ''
+      if (!canceled && j.status !== 'error' && stt.error > 0) {
+        for (var fi = 0; fi < items.length; fi++) if (items[fi].error) { firstItemErr = items[fi].error; break }
+      }
+      var retryable = s.retryPayloads.has(j.id) && canRetryJob(j)
+      var actions = []
+      if (retryable) actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: retrying, onClick: function () { runJobAction(j.id, 'retry') } }, icon('refresh', 13), h('span', null, retrying ? t('retrying') : t('retryJob'))))
+      return h('article', { className: 'vlens-job', key: j.id },
+        h('div', { className: 'vlens-job-top' },
+          h('span', { className: 'vlens-job-title', title: title }, title),
+          h('span', { className: 'vlens-status is-' + tone, 'aria-live': 'polite' }, statusIcon, h('span', null, statusLabel)),
+          isRunning ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-btn-sm', disabled: cancelling, onClick: function () { runJobAction(j.id, 'cancel') } }, cancelling ? t('canceling') : t('cancel')) : null,
+        ),
+        bar,
+        pctText ? h('div', { className: 'vlens-job-meta' }, h('span', null, pctText)) : null,
+        itemRows.length ? h('div', { className: 'vlens-job-items' + (items.length > 3 ? ' is-scroll' : '') }, itemRows) : null,
+        errText ? h('div', { className: 'vlens-job-error', title: errText }, errText) : null,
+        firstItemErr ? h('div', { className: 'vlens-job-error', title: firstItemErr }, t('itemsFailed', { n: stt.error }) + '：' + firstItemErr) : null,
+        itemsToggle,
+        action.error ? h('div', { className: 'vlens-job-error', role: 'alert' }, action.error) : null,
+        action.note ? h('div', { className: 'vlens-action-note is-ok', role: 'status' }, action.note) : null,
+        actions.length ? h('div', { className: 'vlens-job-actions' }, actions) : null,
+      )
+    }
 
-      function renderHistory() {
-        var items = filterHistory(s.history, s.historyFilter)
-        var shown = items.slice(0, s.historyShown || 60)
-        var remaining = items.length - shown.length
-        var groups = historyGroups(shown)
-        var loading = s.historyLoading && !s.historyLoaded
-        var filter = s.history.length || s.historyFilter ? h('div', { className: 'vlens-input-wrap vlens-search' },
-          h('span', { className: 'vlens-input-icon' }, icon('search', 16)),
-          h('input', { type: 'text', id: 'vlens-filter', className: 'vlens-input', autoComplete: 'off',
-            'aria-label': t('findFile'), placeholder: t('findFile'), value: s.historyFilter,
-            onChange: function (e) { patch({ historyFilter: e.target.value, historyShown: 60 }) },
-            onKeyDown: function (e) { if (e.key === 'Escape') patch({ historyFilter: '' }) } }),
-          s.historyFilter ? h('button', { type: 'button', className: 'vlens-input-clear', 'aria-label': t('clearFilter'),
-            onClick: function () { patch({ historyFilter: '' }); document.getElementById('vlens-filter')?.focus() } }, icon('x', 15)) : null) : null
-        var body
-        if (loading) {
-          body = h('div', null,
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px', marginBottom: '6px' } }),
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px', marginBottom: '6px' } }),
-            h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px' } }))
-        } else if (s.historyErr && items.length === 0) {
-          body = h('div', { className: 'vlens-alert', role: 'alert' },
-            h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
-            h('div', { className: 'vlens-alert-body' },
-              h('div', { className: 'vlens-alert-title' }, t('historyLoadFailed')),
-              h('div', { className: 'vlens-alert-msg' }, s.historyErr),
-              h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadHistory }, t('retry')))))
-        } else if (items.length === 0) {
-          body = s.historyFilter ? h('div', { className: 'vlens-empty', role: 'status' }, t('noResults')) : emptyFrame('history')
-        } else {
-          var groupsEl = groups.map(function (g) {
-            return h('div', { key: g.key },
-              h('div', { className: 'vlens-history-group' }, g.label),
-              g.items.map(function (f) {
-                var kind = fileKind(f.name)
-                var ic = kind === 'video' ? 'video' : (kind === 'audio' ? 'music' : (kind === 'image' ? 'image' : 'file'))
-                var metaParts = []
-                var d = dirOf(f.rel)
-                if (d) metaParts.push(d)
-                var sz = fmtSize(f.size)
-                if (sz) metaParts.push(sz)
-                var tm = fmtHistoryTime(f.mtime)
-                if (tm) metaParts.push(tm)
-                var openErr = s.openErrors && s.openErrors[f.path] ? s.openErrors[f.path] : ''
-                return h('div', { key: f.path },
-                  h('div', { className: 'vlens-file-row' },
-                    h('span', { className: 'vlens-file-icon is-' + kind, 'aria-hidden': 'true' }, icon(ic, 19)),
-                    h('div', { className: 'vlens-file-main' },
-                      h('span', { className: 'vlens-file-name', title: f.path }, f.name || f.rel || ''),
-                      h('span', { className: 'vlens-file-meta', title: f.path }, metaParts.join(' · ')),
-                    ),
-                    h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-locate', title: t('open'),
-                      'aria-label': t('open') + ' · ' + f.name, disabled: s.opening === f.path, onClick: function () { openFile(f.path) } },
-                      s.opening === f.path ? h('span', { className: 'vlens-spinner' }) : icon('folder', 17), h('span', null, t('open'))),
+    function renderQueue(queue, files, queueErr) {
+      var { state: s, loadJobs } = queue
+      var jobs = (s.jobs || []).slice().sort(function (a, b) {
+        var ra = a.status === 'running' ? 1 : 0, rb = b.status === 'running' ? 1 : 0
+        if (ra !== rb) return rb - ra
+        return (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0)
+      })
+      var body
+      if (!s.jobsLoaded && !s.jobsErr) {
+        body = h('div', null,
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '44px', marginBottom: '8px' } }),
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '44px' } }))
+      } else if (s.jobsErr && jobs.length === 0) {
+        body = h('div', { className: 'vlens-alert', role: 'alert' },
+          h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+          h('div', { className: 'vlens-alert-body' },
+            h('div', { className: 'vlens-alert-title' }, t('queueLoadFailed')),
+            h('div', { className: 'vlens-alert-msg' }, s.jobsErr),
+            h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadJobs }, t('retry')))))
+      } else if (jobs.length === 0) {
+        body = emptyFrame('queue')
+      } else {
+        body = h('div', { className: 'vlens-queue-list' }, jobs.map(function (j) { return renderJob(queue, files, j) }))
+      }
+      return h('section', { 'aria-labelledby': 'vlens-queue-tab' },
+        queueErr ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, queueErr)) : null,
+        s.jobsErr && jobs.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.jobsErr)) : null,
+        body,
+      )
+    }
+
+    function renderHistory(files) {
+      var { state: s, patch, loadHistory, openFile } = files
+      var items = filterHistory(s.history, s.historyFilter)
+      var shown = items.slice(0, s.historyShown || 60)
+      var remaining = items.length - shown.length
+      var groups = historyGroups(shown)
+      var loading = s.historyLoading && !s.historyLoaded
+      var filter = s.history.length || s.historyFilter ? h('div', { className: 'vlens-input-wrap vlens-search' },
+        h('span', { className: 'vlens-input-icon' }, icon('search', 16)),
+        h('input', { type: 'text', id: 'vlens-filter', className: 'vlens-input', autoComplete: 'off',
+          'aria-label': t('findFile'), placeholder: t('findFile'), value: s.historyFilter,
+          onChange: function (e) { patch({ historyFilter: e.target.value, historyShown: 60 }) },
+          onKeyDown: function (e) { if (e.key === 'Escape') patch({ historyFilter: '' }) } }),
+        s.historyFilter ? h('button', { type: 'button', className: 'vlens-input-clear', 'aria-label': t('clearFilter'),
+          onClick: function () { patch({ historyFilter: '' }); document.getElementById('vlens-filter')?.focus() } }, icon('x', 15)) : null) : null
+      var body
+      if (loading) {
+        body = h('div', null,
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px', marginBottom: '6px' } }),
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px', marginBottom: '6px' } }),
+          h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '100%', height: '38px' } }))
+      } else if (s.historyErr && items.length === 0) {
+        body = h('div', { className: 'vlens-alert', role: 'alert' },
+          h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
+          h('div', { className: 'vlens-alert-body' },
+            h('div', { className: 'vlens-alert-title' }, t('historyLoadFailed')),
+            h('div', { className: 'vlens-alert-msg' }, s.historyErr),
+            h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadHistory }, t('retry')))))
+      } else if (items.length === 0) {
+        body = s.historyFilter ? h('div', { className: 'vlens-empty', role: 'status' }, t('noResults')) : emptyFrame('history')
+      } else {
+        var groupsEl = groups.map(function (g) {
+          return h('div', { key: g.key },
+            h('div', { className: 'vlens-history-group' }, g.label),
+            g.items.map(function (f) {
+              var kind = fileKind(f.name)
+              var ic = kind === 'video' ? 'video' : (kind === 'audio' ? 'music' : (kind === 'image' ? 'image' : 'file'))
+              var metaParts = []
+              var d = dirOf(f.rel)
+              if (d) metaParts.push(d)
+              var sz = fmtSize(f.size)
+              if (sz) metaParts.push(sz)
+              var tm = fmtHistoryTime(f.mtime)
+              if (tm) metaParts.push(tm)
+              var open = s.openActions.get(f.path) || {}
+              return h('div', { key: f.path },
+                h('div', { className: 'vlens-file-row' },
+                  h('span', { className: 'vlens-file-icon is-' + kind, 'aria-hidden': 'true' }, icon(ic, 19)),
+                  h('div', { className: 'vlens-file-main' },
+                    h('span', { className: 'vlens-file-name', title: f.path }, f.name || f.rel || ''),
+                    h('span', { className: 'vlens-file-meta', title: f.path }, metaParts.join(' · ')),
                   ),
-                  openErr ? h('div', { className: 'vlens-row-error', role: 'alert' }, openErr) : null,
-                )
-              }),
-            )
-          })
-          body = h('div', null,
-            h('div', { className: 'vlens-history-list' }, groupsEl),
-            remaining > 0 ? h('div', { className: 'vlens-history-more' },
-              h('button', {
-                type: 'button', className: 'vlens-inline-link',
-                onClick: function () { patch({ historyShown: (s.historyShown || 60) + 60 }) },
-              }, t('showMoreHistory', { n: remaining }))) : null)
-        }
-        return h('section', { 'aria-labelledby': 'vlens-history-tab' }, filter,
-          s.historyErr && items.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.historyErr)) : null,
-          body)
-      }
-
-      function renderDestination() {
-        var saveDir = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
-        var saveDirBar = null
-        if (saveDir || s.settings || s.settingsLoadErr) {
-          if (s.saveDirEditing) {
-            saveDirBar = h('div', { className: 'vlens-history-save' },
-              h('div', { className: 'vlens-history-save-edit' },
-                h('label', { className: 'vlens-sr', htmlFor: 'vlens-history-dir' }, t('saveDir')),
-                h('div', { className: 'vlens-history-save-line' },
-                  h('input', {
-                    id: 'vlens-history-dir', className: 'vlens-input', value: s.saveDirDraft, placeholder: t('saveDirPlaceholder'),
-                    spellCheck: false, autoComplete: 'off', autoFocus: true, disabled: s.saveDirSaving,
-                    'aria-invalid': s.saveDirErr ? 'true' : 'false', 'aria-describedby': 'vlens-history-save-hint',
-                    onChange: function (e) { patch({ saveDirDraft: e.target.value, saveDirErr: '' }) },
-                    onKeyDown: function (e) {
-                      if (e.key === 'Enter' && !s.saveDirSaving) { e.preventDefault(); saveHistoryDir() }
-                      else if (e.key === 'Escape' && !s.saveDirSaving) closeSaveDirEditor()
-                    },
-                  }),
-                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-primary', disabled: settingsBusy, onClick: function () { saveHistoryDir() } }, s.saveDirSaving ? t('saving') : t('save')),
-                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.saveDirSaving, onClick: closeSaveDirEditor }, t('cancel')),
+                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-locate', title: t('open'),
+                    'aria-label': t('open') + ' · ' + f.name, disabled: open.busy, onClick: function () { openFile(f.path) } },
+                    open.busy ? h('span', { className: 'vlens-spinner' }) : icon('folder', 17), h('span', null, t('open'))),
                 ),
-                h('p', { className: 'vlens-history-save-hint', id: 'vlens-history-save-hint' }, t('saveDirHint')),
-                s.saveDirErr ? h('p', { className: 'vlens-history-save-error', role: 'alert' }, s.saveDirErr) : null,
-              ),
-            )
-          } else {
-            saveDirBar = h('div', { className: 'vlens-history-save' },
-              h('div', { className: 'vlens-history-save-row' },
-                h('span', { className: 'vlens-history-save-icon', title: t('folderShared') }, icon('folder', 17), t('saveDir')),
-                h('span', { className: 'vlens-history-save-text', title: saveDir + ' · ' + t('folderShared') }, saveDir || t('saveDirNotSet')),
-                s.saveDirSaved ? h('span', { className: 'vlens-history-save-ok', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null,
-                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', 'aria-label': t('changeSaveDirLabel'), title: t('changeSaveDirLabel'), disabled: settingsBusy, onClick: pickSaveDir }, s.saveDirPicking ? h('span', { className: 'vlens-spinner' }) : null, h('span', null, s.saveDirPicking ? t('pickingFolder') : t('changeSaveDir'))),
-                !s.info ? h('span', { className: 'vlens-sub' }, t('subtitle')) : null,
-              ),
-            )
-          }
-        }
-        return saveDirBar
+                open.error ? h('div', { className: 'vlens-row-error', role: 'alert' }, open.error) : null,
+              )
+            }),
+          )
+        })
+        body = h('div', null,
+          h('div', { className: 'vlens-history-list' }, groupsEl),
+          remaining > 0 ? h('div', { className: 'vlens-history-more' },
+            h('button', {
+              type: 'button', className: 'vlens-inline-link',
+              onClick: function () { patch({ historyShown: (s.historyShown || 60) + 60 }) },
+            }, t('showMoreHistory', { n: remaining }))) : null)
       }
+      return h('section', { 'aria-labelledby': 'vlens-history-tab' }, filter,
+        s.historyErr && items.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.historyErr)) : null,
+        body)
+    }
 
-      function renderActivity() {
-        var running = s.jobs.filter(function (j) { return j.status === 'running' }).length
-        var history = s.activity ? s.activity === 'history' : !s.jobs.length && !s.jobsErr && s.history.length > 0
-        function switcher(key, glyph, label, n, selected) {
-          return h('button', { type: 'button', id: 'vlens-' + key + '-tab', className: 'vlens-switch', 'aria-pressed': selected,
-            onClick: function () { patch({ activity: key }) } }, icon(glyph, 17), label,
-            n > 0 ? h('span', { className: 'vlens-number' + (key === 'queue' && running ? ' is-live' : ''),
-              title: key === 'history' ? t('historyCount', {n:n}) : running ? t('queueRunningCount', {n:n}) : undefined }, n) : null)
+    function renderDestination(settings, info) {
+      var { state: s, patch, settingsBusy, pickSaveDir, saveHistoryDir, closeSaveDirEditor } = settings
+      var saveDir = (s.settings && s.settings.downloadDir) || (s.status && s.status.downloadDir) || ''
+      var saveDirBar = null
+      if (saveDir || s.settings || s.settingsLoadErr) {
+        if (s.saveDirEditing) {
+          saveDirBar = h('div', { className: 'vlens-history-save' },
+            h('div', { className: 'vlens-history-save-edit' },
+              h('label', { className: 'vlens-sr', htmlFor: 'vlens-history-dir' }, t('saveDir')),
+              h('div', { className: 'vlens-history-save-line' },
+                h('input', {
+                  id: 'vlens-history-dir', className: 'vlens-input', value: s.saveDirDraft, placeholder: t('saveDirPlaceholder'),
+                  spellCheck: false, autoComplete: 'off', autoFocus: true, disabled: s.saveDirSaving,
+                  'aria-invalid': s.saveDirErr ? 'true' : 'false', 'aria-describedby': 'vlens-history-save-hint',
+                  onChange: function (e) { patch({ saveDirDraft: e.target.value, saveDirErr: '' }) },
+                  onKeyDown: function (e) {
+                    if (e.key === 'Enter' && !s.saveDirSaving) { e.preventDefault(); saveHistoryDir() }
+                    else if (e.key === 'Escape' && !s.saveDirSaving) closeSaveDirEditor()
+                  },
+                }),
+                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-primary', disabled: settingsBusy, onClick: function () { saveHistoryDir() } }, s.saveDirSaving ? t('saving') : t('save')),
+                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.saveDirSaving, onClick: closeSaveDirEditor }, t('cancel')),
+              ),
+              h('p', { className: 'vlens-history-save-hint', id: 'vlens-history-save-hint' }, t('saveDirHint')),
+              s.saveDirErr ? h('p', { className: 'vlens-history-save-error', role: 'alert' }, s.saveDirErr) : null,
+            ),
+          )
+        } else {
+          saveDirBar = h('div', { className: 'vlens-history-save' },
+            h('div', { className: 'vlens-history-save-row' },
+              h('span', { className: 'vlens-history-save-icon', title: t('folderShared') }, icon('folder', 17), t('saveDir')),
+              h('span', { className: 'vlens-history-save-text', title: saveDir + ' · ' + t('folderShared') }, saveDir || t('saveDirNotSet')),
+              s.saveDirSaved ? h('span', { className: 'vlens-history-save-ok', role: 'status' }, icon('check', 12), h('span', null, t('saved'))) : null,
+              h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', 'aria-label': t('changeSaveDirLabel'), title: t('changeSaveDirLabel'), disabled: settingsBusy, onClick: pickSaveDir }, s.saveDirPicking ? h('span', { className: 'vlens-spinner' }) : null, h('span', null, s.saveDirPicking ? t('pickingFolder') : t('changeSaveDir'))),
+              !info ? h('span', { className: 'vlens-sub' }, t('subtitle')) : null,
+            ),
+          )
         }
-        return h('aside', { className: 'vlens-side vlens-card', 'aria-label': t('activity') },
-          h('div', { className: 'vlens-panel-head', role: 'group', 'aria-label': t('activity') },
-            switcher('queue', 'queue', t('downloadQueue'), running || s.jobs.length, !history),
-            switcher('history', 'folder', t('history'), s.history.length, history),
-            h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-reload', title: t('refresh'),
-              disabled: history && s.historyLoading, onClick: history ? loadHistory : loadJobs, 'aria-label': t('refresh') },
-              history && s.historyLoading ? h('span', { className: 'vlens-spinner' }) : icon('refresh', 16))),
-          history ? renderHistory() : renderQueue())
       }
+      return saveDirBar
+    }
 
-      // ===================================================================
-      // 组装
-      // ===================================================================
+    function renderActivity(queue, files, queueErr) {
+      var { state: s, patch, loadJobs } = queue
+      var running = s.jobs.filter(function (j) { return j.status === 'running' }).length
+      var history = s.activity ? s.activity === 'history' : !s.jobs.length && !s.jobsErr && files.state.history.length > 0
+      function switcher(key, glyph, label, n, selected) {
+        return h('button', { type: 'button', id: 'vlens-' + key + '-tab', className: 'vlens-switch', 'aria-pressed': selected,
+          onClick: function () { patch({ activity: key }) } }, icon(glyph, 17), label,
+          n > 0 ? h('span', { className: 'vlens-number' + (key === 'queue' && running ? ' is-live' : ''),
+            title: key === 'history' ? t('historyCount', {n:n}) : running ? t('queueRunningCount', {n:n}) : undefined }, n) : null)
+      }
+      return h('aside', { className: 'vlens-side vlens-card', 'aria-label': t('activity') },
+        h('div', { className: 'vlens-panel-head', role: 'group', 'aria-label': t('activity') },
+          switcher('queue', 'queue', t('downloadQueue'), running || s.jobs.length, !history),
+          switcher('history', 'folder', t('history'), files.state.history.length, history),
+          h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-reload', title: t('refresh'),
+            disabled: history && files.state.historyLoading, onClick: history ? files.loadHistory : loadJobs, 'aria-label': t('refresh') },
+            history && files.state.historyLoading ? h('span', { className: 'vlens-spinner' }) : icon('refresh', 16))),
+        history ? renderHistory(files) : renderQueue(queue, files, queueErr))
+    }
+
+    // ===================================================================
+    // 组装
+    // ===================================================================
+    function renderStudio(source, settings, queue, files, signature, viewButton) {
+      var { state: s, resetUrl, doProbe, focusUrl } = source
       var info = s.info
       var assets = info ? (info.assets || {}) : {}
       var sel = info ? buildSelection(info, s.pick) : null
       var infoSection = null
-      if (s.phase === 'error') infoSection = renderParseError()
+      if (s.phase === 'error') infoSection = renderParseError(source)
       else if (s.phase === 'parsing') infoSection = renderParsing()
-      else if (info) infoSection = h('div', { className: 'vlens-sheet vlens-card' }, renderMedia(info, assets), renderPicker(info, sel))
+      else if (info) infoSection = h('div', { className: 'vlens-sheet vlens-card' }, renderMedia(info, assets), renderPicker(source, info, sel))
 
       var urlSection = h('header', { className: 'vlens-hero' + (info ? ' is-compact' : ''), 'aria-label': t('stepParse') },
         signature, viewButton,
@@ -2515,9 +2535,7 @@ window.__ModuleLoader__.load({
               'aria-describedby': 'vlens-url-hint',
               placeholder: t('urlPlaceholder'), value: s.url, disabled: s.phase === 'parsing',
               onChange: function (e) {
-                var v = e.target.value
-                if (v === s.url) return
-                patch({ url: v, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
+                if (e.target.value !== s.url) resetUrl(e.target.value)
               },
               onPaste: function (e) {
                 var text = ''
@@ -2525,7 +2543,7 @@ window.__ModuleLoader__.load({
                 var pastedUrl = extractUrl(text)
                 if (pastedUrl && pastedUrl !== String(text || '').trim()) {
                   e.preventDefault()
-                  patch({ url: pastedUrl, info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
+                  resetUrl(pastedUrl)
                 }
               },
               onKeyDown: function (e) {
@@ -2536,8 +2554,8 @@ window.__ModuleLoader__.load({
             s.url && s.phase !== 'parsing' ? h('button', {
               type: 'button', className: 'vlens-input-clear', 'aria-label': t('clearUrl'), title: t('clearUrl'),
               onClick: function () {
-                patch({ url: '', info: null, parsedUrl: '', phase: 'idle', parseErr: '', submitErr: '', submitNote: '' })
-                setTimeout(function () { var el = document.getElementById('vlens-url'); if (el) el.focus() }, 0)
+                resetUrl('')
+                focusUrl()
               },
             }, icon('x', 14)) : null,
           ),
@@ -2551,13 +2569,12 @@ window.__ModuleLoader__.load({
         h('p', { className: 'vlens-sr', id: 'vlens-url-hint' }, t('urlHint')),
       )
 
-      var mainBody = h('div', { key: 'studio', className: 'vlens-body' },
+      return h('div', { key: 'studio', className: 'vlens-body' },
         h('div', { className: 'vlens-studio' }, urlSection,
-          !info ? infoSection : null, renderDestination(),
+          !info ? infoSection : null, renderDestination(settings, info),
           h('div', { className: 'vlens-grid' + (info ? ' is-ready' : '') },
-            info ? h('div', { className: 'vlens-main-col' }, infoSection, renderActionBar(sel)) : null,
-            renderActivity())))
-      return h('div', { className: 'vlens-root' }, h('style', null, CSS), isSettings ? renderSettings() : mainBody)
+            info ? h('div', { className: 'vlens-main-col' }, infoSection, renderActionBar(source, sel, settings.state.status, queue)) : null,
+            renderActivity(queue, files, s.queueErr))))
     }
 
     // =====================================================================

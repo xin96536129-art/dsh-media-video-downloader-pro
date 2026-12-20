@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { withPlayRatio, prettyBytes } from '../lib/engines/douyin.mjs'
+import { createDownloadPlan } from '../lib/download-plan.mjs'
 
 let passed = 0
 function ok(cond, msg) { if (!cond) throw new Error(msg); passed += 1; console.log('  ✓ ' + msg) }
@@ -21,9 +22,11 @@ ok(prettyBytes(0) === '', 'prettyBytes 0')
 const code = readFileSync(fileURLToPath(new URL('../lib/engines/douyin.mjs', import.meta.url)), 'utf8')
 ok(code.includes("withPlayRatio(clean, '1080p')") && code.includes("withPlayRatio(clean, 'default')"), '探针包含 1080P 与 default 原画 URL')
 ok(code.includes('probeRemoteSize(originalUrl)') && code.includes('<= 1_000_000_000'), '原画需探测体积；≤1GB 才默认置顶')
-ok(code.includes('findPickedVideo(info.videos, pick)') && code.includes('hasVideoPick(pick)'), '下载按所选 videoId/videoQn 取对应档位（不再固定 videos[0]）')
+const info = { source: 'douyin', videos: [{ id: 'A', qn: 1080, label: '高清' }, { id: 'B', qn: 720, label: '分享' }] }
+const selected = pick => createDownloadPlan(info, { pick })
+ok(selected({ videoId: 'B' }).video.id === 'B' && selected({ videoQn: 720 }).video.id === 'B', '下载按所选 videoId/videoQn 取对应档位（不再固定 videos[0]）')
 ok(code.includes('id: `dy:orig:${origQn}`') && code.includes("id: 'dy:high:1080'") && code.includes('id: `dy:share:${origRatioHeight}`')
   && code.includes('const shareQn = usedQn.has(String(origRatioHeight))'), '原画/1080P/分享默认流的 id、group、qn 不因默认 ratio 变化而撞键')
-ok(code.includes('qualityFileTag(v)') && code.includes('info.videos?.length > 1'), '多画质下载文件名带质量后缀，避免互相覆盖')
+ok(selected({ videoId: 'A' }).quality === '高清' && selected({ videoId: 'B' }).quality === '分享', '多画质下载文件名带质量后缀，避免互相覆盖')
 ok(code.includes('label: `${shortSide >= 2160 ? \'4K\'') || code.includes('原画 · ${prettyBytes(originalSize)}'), '画质标签带原画体积')
 console.log(`\n=== 通过 ${passed} 项 ===`)

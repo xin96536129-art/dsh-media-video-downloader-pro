@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdtemp, mkdir, readdir, readFile, writeFile, rm, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
-import { fmtTime, planFrames, mediaInput } from '../lib/media.mjs'
+import { fmtTime, planFrames, mediaInput, seekFrames } from '../lib/media.mjs'
 
 const cfg = { minFrames: 6, maxFrames: 120 }
 assert.equal(fmtTime(61.025), '01:01.025')
@@ -26,6 +26,25 @@ const work = join(root, 'work'), downloads = join(root, '输出 目录'), state 
 Object.assign(process.env, { DSH_HOME: root, VLENS_WORK_DIR: work, VLENS_NO_AUTOPRUNE: '1', NO_PROXY: '*', no_proxy: '*' })
 const server = createServer()
 try {
+  const outDir = join(root, 'seek')
+  await mkdir(outDir)
+  const seeks = []
+  const run = async (_ff, args, timeout) => {
+    const t = Number(args[args.indexOf('-ss') + 1])
+    seeks.push([t, timeout])
+    const direct = timeout === 90000
+    await writeFile(args.at(-1), direct && t === 3 ? '' : 'frame')
+    return { code: direct && t === 2 ? 1 : 0 }
+  }
+  const options = { ff: 'fixture', run, times: [1, 2, 3], quality: 3, outDir }
+  const primary = await seekFrames({ ...options, mode: 'seek', source: 'https://video.invalid/test' })
+  assert.deepEqual(primary.times, [1])
+  assert.deepEqual(primary.failed, [2, 3])
+  assert.deepEqual(await readdir(outDir), ['f00001.jpg'])
+  const fallback = await seekFrames({ ...options, mode: 'proxy', source: 'local.mp4' })
+  assert.deepEqual(fallback.times, options.times)
+  assert.deepEqual(seeks, [[1, 90000], [2, 90000], [3, 90000], [2, 60000], [3, 60000]])
+  console.log('PASS failed or empty frames are never reused by the fallback')
   const cookiesFile = join(root, 'dummy-jar')
   await writeFile(cookiesFile, 'video.invalid\tFALSE\t/v\tTRUE\t0\ttest\tfixture\n')
   const cookieArgs = async url => (await mediaInput(url, '', { cookiesFile })).includes('-cookies')
@@ -56,6 +75,14 @@ try {
     const origin = `http://127.0.0.1:${server.address().port}`
     const streamUrl = origin + '/portrait.mp4?temp=NOT_FOR_MODEL'
     const { apply } = await import('../lib/index.js')
+    const runtime = await import('../lib/runtime.mjs')
+    const previous = runtime.findFfprobe()
+    assert.equal(runtime.findFfprobe(), previous)
+    await runtime.persistSettings({ ffmpegPath: await runtime.findFfmpeg() })
+    const refreshed = runtime.findFfprobe()
+    assert.notEqual(refreshed, previous, 'settings invalidate cached ffprobe discovery')
+    assert.ok(await previous && await refreshed)
+    assert.equal(runtime.findFfprobe(), refreshed, 'late completion cannot refill a stale cache')
     let def, handler
     apply({ effect: fn => fn(), tools: { register: d => { def = d } }, get: key => key === 'webServer' && { register: d => { handler = d.handler } } })
     const exec = (action, args = {}, id = 'A') => def.execute({ action, ...args }, { agent: { session: { id } } })
@@ -118,7 +145,8 @@ try {
       const post = async (path, body) => {
         let result
         await handler({ method: 'POST', url: '/api/video-lens/' + path, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)) } },
-          { setHeader() {}, end(data) { result = JSON.parse(data) } })
+          { setHeader() {}, end(data) { result = JSON.parse(data) } },
+          { principal: { kind: 'owner' }, signal: new AbortController().signal })
         return result
       }
       const url = origin + '/portrait.mp4'
@@ -132,12 +160,32 @@ try {
       assert.ok(sent.ok, sent.message)
       const { getJob } = await import('../lib/jobs.mjs')
       const job = getJob(sent.job.id)
+      assert.equal(job.status, 'running')
+      const newDir = join(root, 'switched')
+      assert.ok((await post('settings', { downloadDir: newDir })).ok)
       const deadline = Date.now() + 20000
       while (job.status === 'running' && Date.now() < deadline) await wait(50)
       if (job.status === 'running') job.controller.abort()
       assert.equal(job.status, 'done', job.error)
       assert.deepEqual(streams(job.items[0].file), ['video', 'audio'])
+      assert.equal(job.dir, downloads)
+      assert.equal(dirname(job.items[0].file), downloads)
+      assert.deepEqual(await post('history', {}), { ok: true, items: [], downloadDir: newDir })
       console.log('PASS local HTTP sidebar → real yt-dlp probe → cached exact selection → validated file')
+      console.log('PASS folder switch during transfer: old destination kept, history follows new selection')
+      const mirror = join(state, 'cookies.txt')
+      await writeFile(mirror, 'newly imported fixture')
+      const proxy = new URL(origin)
+      proxy.username = 'fixture'
+      proxy.password = 'temporary'
+      proxy.search = 'local=only'
+      assert.ok((await post('settings', { proxy: proxy.href })).ok)
+      const environment = await post('state', {})
+      assert.ok(environment.ok && environment.ytdlp.ready && environment.ffmpeg.ready)
+      assert.deepEqual(environment.proxy, { source: 'manual', url: origin, alive: true })
+      assert.equal(environment.cookies, 'none')
+      assert.equal(await readFile(mirror, 'utf8'), 'newly imported fixture', 'status checks must not change the cookie mirror')
+      console.log('PASS read-only state: binaries ready; Cookie mirror untouched')
     }
   }
 } finally {

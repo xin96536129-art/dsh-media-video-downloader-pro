@@ -6,33 +6,37 @@ A DeepSeek Harness (DSH) plugin for **understanding and downloading videos / ima
 - In the **Video Download** panel, inspect a link, preview the cover and choose what to save. Inspection never starts a download. The destination folder below the link is shared by **all sessions and projects**.
 - The panel ships two local crops of a sandstone courtyard. Controls follow the host's light or dark theme. After inspection the artwork contracts. Panels wider than 900px show selection and activity side by side; narrower panels stack them with a sticky selection summary.
 
-Current version: **2.0.0**
+**[v2.1.0 release](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.0)** · [Installable archive](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.0/dsh-media-video-downloader-pro-2.1.0.tgz): about 2.9 MB compressed, 11.1 MB unpacked. Requires DSH `>=0.3.0-rc.2` and Node.js `>=22`.
+
+The bundled yt-dlp Python module and its accompanying files account for about 94% of unpacked bytes. There are no runtime npm dependencies. Python itself, browsers, FFmpeg and AI models are not bundled. Native site parsers do not require yt-dlp. See Installation for generic site, conversion and frame extraction requirements. Saved media and temporary frames use additional disk space.
+
+### What changes in 2.1
+
+- The panel API now requires an authenticated DSH owner session. Update the server and panel together, restart DSH and refresh the page.
+- Changing accounts or saving settings invalidates preview handles. You may need to inspect again if a download had not started. Accepted jobs keep their destination. Switching folders refreshes history without clearing the queue; repeated clicks do not open multiple pickers.
+- Verifying a cookie stops the current QR sign-in. If verification fails, generate a new QR code. Checking engine status does not rewrite the cookie file.
+- Chat and the panel use one download plan. An expired explicit stream or audio ID is an error. Legacy `videoQn` alone can select the highest available tier at or below the cap. Without FFmpeg, Bilibili can save separate tracks but will not substitute another format for MP3. A saved cover with a failed video counts as partial success.
 
 ## Installation
 
-Install as a DSH bundle from GitHub (recommended):
+On Desktop, use DSH Plugin Manager and check the version. These CLI examples target a separate Web profile, not the Desktop profile:
 
 ```bash
-# from the public repository
-dsh plugin --profile desktop add github:xin96536129-art/dsh-media-video-downloader-pro
+# install the verified 2.1.0 release
+dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.0/dsh-media-video-downloader-pro-2.1.0.tgz
 
-# or use the prebuilt tarball attached to the GitHub Release
-dsh plugin --profile desktop add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.0.0/dsh-media-video-downloader-pro-2.0.0.tgz
+# or install from the public repository
+dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-pro
 
 # local development: link the checkout
-dsh plugin --profile desktop add ./dsh-media-video-downloader-pro
-
-# or from an unpacked release archive
-dsh plugin --profile desktop add ./dsh-media-video-downloader-pro-2.0.0
-
-# npm publishing is not yet enabled for this package
+dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 ```
 
 Restart DSH after installing or changing server-side code (the host caches plugin modules). `client.js` changes only need a page refresh.
 
 Requirements:
 
-- DSH `>=0.2.0-rc.2`, Node.js `>=22`. The bundled yt-dlp module requires Python 3.11+ (also checks `py -3` on Windows). Alternatively use a standalone yt-dlp executable via `ytdlpPath` or PATH. Global yt-dlp configuration is ignored.
+- DSH `>=0.3.0-rc.2`, Node.js `>=22`. The bundled yt-dlp module requires Python 3.11+ (also checks `py -3` on Windows). Alternatively use a standalone yt-dlp executable via `ytdlpPath` or PATH. Global yt-dlp configuration is ignored.
 - Install `ffmpeg` and `ffprobe` on PATH, or set `ffmpegPath` to the executable or its folder.
 - Optional: log in to Bilibili (QR code or Cookie) to unlock 1080P / higher frame rates / 4K / HDR / 8K, depending on your account and the video itself.
 
@@ -51,12 +55,12 @@ Requirements:
    - **Extras**: covers (multi-select) and author avatar.
 4. A sticky action bar shows the current selection summary and **Start download**. Success/failure feedback is announced via `aria-live` / `role=status` / `role=alert`.
 5. **Download queue**: progress when known, muxing and cancellation feedback, per-item details, per-job retry and partial-failure status.
-6. **Downloads**: grouped by Today / Yesterday / Earlier. Filter the loaded list (up to 200 files) by name or extension, clear with Escape, and use the folder icon to locate a file. The first 60 results are shown initially.
+6. **Downloads**: grouped by Today / Yesterday / Earlier. Filter the loaded list (up to 200 files) by name or extension, clear with Escape, and use the folder icon to locate files. Each file has independent progress and error feedback. The first 60 results are shown initially.
 
 ### Settings (in-panel sub-view)
 
 - **Saving & network**: save folder, proxy (system / online / offline / none), Cookie file (Netscape format, `#HttpOnly_` supported).
-- **Cookies & sign-in**: read cookies from browser (yt-dlp only; clears the Cookie file setting), Bilibili account status, QR login (on-demand; stops polling on expiry and can regenerate), paste Cookie, sign out.
+- **Cookies & sign-in**: choosing a browser (yt-dlp only) or a Cookie file clears the other setting. Legacy configurations with both prefer the file and never switch accounts when it goes missing. Bilibili supports account status, QR login, pasting a Cookie and signing out.
 - **Engines**: yt-dlp version, ffmpeg readiness and path.
 - Advanced options (`maxFrames`, `minFrames`, `sheetCanvas`, `sheetCells`, `jpegQuality`, `workTtlHours`, `ffmpegPath`, `ytdlpPath`, `browserPath`, ...) remain in `$DSH_HOME/video-lens/config.json`.
 
@@ -103,9 +107,13 @@ Config lives in `$DSH_HOME/video-lens/config.json`. The panel only exposes every
 
 Runtime state: `cookies.txt`, `ttwid.json`, `browser-profile/`, `state-<session>.json` under `$DSH_HOME/video-lens/`.
 
+Only orphan work directories marked for this `DSH_HOME` are eligible for automatic cleanup. Existing records can still use legacy directories. Failed or empty frames are not reused for direct or proxy seeks. Streamed downloads accept HTTP 206 only when the range covers the entire resource and the byte count matches.
+
 ## HTTP routes (same origin)
 
-Under `/api/video-lens/`: `state`, `probe`, `download`, `cancel`, `jobs`, `history`, `settings`, `image`, `open`, `folder-picker` (POST only; returns the picked folder or `{ canceled: true }`), plus login routes `login`, `logout`, `login/status`, `login/browser`, `login/cookies`, `qr/start`, `qr/poll`.
+The entire `/api/video-lens/` prefix uses DSH `auth: required`. DSH checks credentials and origin; only a live owner can access the panel API, including history and artwork. For 401 sign in to DSH again. For 403 check the account and page origin. Media site cookies do not grant access.
+
+Routes: `state`, `probe`, `download`, `cancel`, `jobs`, `history`, `settings`, `image`, `open`, `folder-picker`, `understand`, `zoom`, `list`, `cleanup`, plus login routes `login`, `logout`, `login/status`, `login/browser`, `login/cookies`, `qr/start`, `qr/poll`.
 
 - **API change**: `POST /open` with `{"path":"absolute path"}` replaces GET. Resolved paths must remain in the download or work folder. Update the panel and backend together. JSON request bodies must be objects of at most 1 MiB.
 - `POST /probe` returns display metadata and `info.ref`. Submit `{url,info:{ref},pick}` to `POST /download`. The server validates selections against its own results and re-probes expired references (10 minutes, up to 50 entries).
@@ -120,9 +128,10 @@ Under `/api/video-lens/`: `state`, `probe`, `download`, `cancel`, `jobs`, `histo
 - yt-dlp sources list every height returned by the site and pick the best fps/codec per height, but the UI displays resolution/codec, not fps explicitly.
 - Browser-fallback sources yield one generic video stream.
 - Cookie reading from Chrome 127+ may fail due to App-Bound Encryption; use cookies.txt.
-- HLS (`m3u8`) direct streams are not supported for download.
+- The browser fallback rejects HLS and DASH manifests (`m3u8`, `mpd`) rather than saving a playlist as a video.
+- Resolution caps on Xiaohongshu originals use measured dimensions only. If unknown, use `highest` or select `xhs:origin` explicitly.
 - Native folder picker requires a desktop OS with `powershell.exe` (Windows), `osascript` (macOS), or `zenity`/`kdialog` (Linux). Otherwise the panel falls back to manual input.
-- Pure-audio sources are handled by `mode: "audio"`; `Images only` requires at least one extra asset selected.
+- Pure-audio sources use `mode: "audio"`. MP3 requires FFmpeg. Submit separate requests for yt-dlp video and extra MP3; `audioUrl` is only for muxing with `streamUrl`. `Images only` requires at least one extra asset selected.
 - Retry applies to failed requests retained by this panel (up to 50). Reloading clears them. Partial successes are not retried wholesale.
 
 ## Testing

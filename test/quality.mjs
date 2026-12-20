@@ -7,8 +7,7 @@ import {
 } from '../lib/engines/quality.mjs'
 import { parseFrameRate } from '../lib/engines/media-meta.mjs'
 import { extractVideos as extractXhsVideos } from '../lib/engines/xhs.mjs'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { createDownloadPlan } from '../lib/download-plan.mjs'
 
 let passed = 0
 function ok(cond, msg) { if (!cond) throw new Error(msg); passed += 1; console.log('  ✓ ' + msg) }
@@ -103,18 +102,11 @@ ok(ytdlpVertical[0]?.height === 1080 && ytdlpVertical[0]?.groupLabel === '1080P'
   && chooseVariantByPreset(ytdlpVertical, 'fhd', '')?.id === 'vert' && chooseVariantByPreset(ytdlpVertical, 'sd', '') === null,
   '竖屏 yt-dlp 1920×1080 以短边 1080 标记/按 preset 选择，不再误判为 1920P')
 
-const readEngine = (name) => readFileSync(fileURLToPath(new URL(`../lib/engines/${name}`, import.meta.url)), 'utf8')
-const engineSrc = {
-  bili: readEngine('bili.mjs'), xhs: readEngine('xhs.mjs'), douyin: readEngine('douyin.mjs'),
-  index: readFileSync(fileURLToPath(new URL('../lib/index.js', import.meta.url)), 'utf8'),
+for (const source of ['bilibili', 'xhs', 'douyin', 'browser', 'ytdlp']) {
+  const plan = createDownloadPlan({ source, videos: variants }, { pick: { videoId: variants.at(-1).id } })
+  ok(plan.video.id === variants.at(-1).id, `${source} 按 videoId-only 精确选择非首项`)
 }
-ok(engineSrc.bili.includes('const wantsVideo = hasVideoPick(pick)')
-  && engineSrc.xhs.includes('const wantsVideo = hasVideoPick(pick) && Boolean(info.videos?.length)')
-  && engineSrc.douyin.includes('const wantsVideo = hasVideoPick(pick) && Boolean(info.videos?.length)')
-  && engineSrc.index.includes('if (hasVideoPick(pick))')
-  && engineSrc.index.includes('video = findPickedVideo(list, pick)'),
-  '所有引擎的视频选择 gate 支持 videoId-only pick，并复用 findPickedVideo')
-ok(engineSrc.index.includes('ffprobePathCache = null'), '更新设置时清空 ffprobe 路径缓存')
+ok(chooseVariantByPreset(xv, 'fhd').id !== 'xhs:origin', '转码流的分辨率不能用来证明小红书原画满足预设上限')
 // 输出模板由 ytdlp-transfer.test.mjs 执行并检查真实参数，不依赖入口的源码布局。
 const mixed = buildYtdlpVariants({ formats: [1080, 720, 480].map(width => ({
   width, height: 1920, format_id: String(width), vcodec: 'avc1', acodec: 'none', fps: 30,

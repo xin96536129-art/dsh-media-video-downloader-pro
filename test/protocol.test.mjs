@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readdir, writeFile, readFile, rm, symlink, utimes, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describeProbe, probeCache, selectDownload, sessionJobs } from '../lib/protocol.mjs'
+import { describeProbe, probeCache, sessionJobs } from '../lib/protocol.mjs'
+import { createDownloadPlan } from '../lib/download-plan.mjs'
 import { createJob, settleJob } from '../lib/jobs.mjs'
 import { evidenceStore } from '../lib/storage.mjs'
-import { normalizeProxy } from '../lib/settings.mjs'
+import { normalizeProxy, cookieOptions } from '../lib/settings.mjs'
 
 const signed = 'https://cdn.invalid/asset?sig=do-not-forward'
 const picture = { id: 'art', url: signed, label: '封面' }
@@ -30,16 +31,16 @@ const plan = cache.put('silent', muted)
 assert.doesNotMatch(JSON.stringify(plan), /cdn\.invalid|parserState/)
 assert.equal(plan.canExtractAudio, false)
 assert.equal(plan.assets.videos[0].size, 1500000)
-assert.throws(() => selectDownload(muted, { mode: 'audio' }), /音轨/)
+assert.throws(() => createDownloadPlan(muted, { mode: 'audio' }), /音轨/)
 assert.equal(cache.get('source', preview.ref), info)
 assert.equal(cache.get('another', preview.ref), null)
 for (let i = 0; i < 50; i++) cache.put(String(i), info)
 assert.equal(cache.get('source', preview.ref), null)
 assert.ok(!cache.photo(preview.assets.cover))
-assert.equal(selectDownload(info, { preset: 'hd', audioId: 'a1' }).videoId, 'hq')
-assert.equal(selectDownload(info, { pick: { videoId: 'hq', coverIds: ['art'] } }).videoId, 'hq')
+assert.equal(createDownloadPlan(info, { preset: 'hd', audioId: 'a1' }).video.id, 'hq')
+assert.equal(createDownloadPlan(info, { pick: { videoId: 'hq', coverIds: ['art'] } }).video.id, 'hq')
 for (const bad of [{ preset: 'sd' }, { variantId: 'fake' }, { audioId: 'fake' }, { pick: { videoId: 'fake' } }, { pick: { imageIds: ['expired'] } }]) {
-  assert.throws(() => selectDownload(info, bad))
+  assert.throws(() => createDownloadPlan(info, bad))
 }
 const jobs = sessionJobs()
 const job = createJob('demo', 'output', new AbortController())
@@ -66,7 +67,7 @@ try {
     const res = { setHeader() {}, end(data) { value = data } }
     await route({ method, url: '/api/video-lens' + path, async *[Symbol.asyncIterator]() {
       if (body !== undefined) yield Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
-    } }, res)
+    } }, res, { principal: { kind: 'owner' }, signal: new AbortController().signal })
     return { status: res.statusCode, text: String(value) }
   }
   await mkdir(state)
@@ -87,11 +88,35 @@ try {
   assert.deepEqual([next.oldSetting, next.biliCookie, next.maxFrames, next.sheetCanvas, next.sheetCells, next.proxy],
     ['persist', 'not-visible', 20, 1000, 4, 'socks5://localhost:1080'])
   assert.equal((await request('POST', '/settings', { biliCookie: 'new' })).status, 400)
+  const jar = join(root, 'dummy-jar.txt')
+  await writeFile(jar, '# Netscape HTTP Cookie File\n')
+  const browser = { cookiesFromBrowser: 'firefox' }
+  const file = { cookiesFile: jar }
+  assert.deepEqual(cookieOptions(browser), { source: 'browser', args: ['--cookies-from-browser', 'firefox'] })
+  assert.deepEqual(cookieOptions({ ...file, ...browser }), { source: 'file', args: ['--cookies', jar] })
+  assert.deepEqual(cookieOptions({ ...browser, cookiesFile: jar + '.missing' }), { source: 'none', args: [] })
+  const sources = async () => {
+    const { settings } = JSON.parse((await request('GET', '/settings')).text)
+    return [settings.cookiesFile, settings.cookiesFromBrowser]
+  }
+  assert.equal((await request('POST', '/login/browser', { browser: 'firefox' })).status, 200)
+  assert.deepEqual(await sources(), ['', 'firefox'])
+  assert.equal((await request('POST', '/settings', file)).status, 200)
+  assert.deepEqual(await sources(), [jar, ''], '保存文件后不能继续从浏览器传递另一个账号')
+  assert.equal((await request('POST', '/settings', browser)).status, 200)
+  assert.deepEqual(await sources(), ['', 'firefox'])
+  assert.equal((await request('POST', '/settings', { ...file, ...browser })).status, 400)
+  assert.equal((await request('POST', '/settings', { cookiesFile: root })).status, 400)
+  assert.deepEqual(await sources(), ['', 'firefox'])
+  await writeFile(cfg, JSON.stringify({ ...next, ...file, ...browser }))
+  assert.deepEqual(await sources(), [jar, ''], '旧配置按面板原本显示的文件优先')
+  await writeFile(cfg, JSON.stringify(next))
+  console.log('PASS consistent Cookie source, conflict handling and legacy settings')
   const { fetchArtwork } = await import('../lib/engines/native-transfer.mjs')
   const { streamResponseToFile } = await import('../lib/engines/stream.mjs')
   const { decorate } = await import('../lib/engines/acquire.mjs')
   const unknown = decorate({ videos: [{ qn: 80, url: signed }] }, 'bilibili')
-  assert.throws(() => selectDownload(unknown, { preset: 'sd' }), /上限/)
+  assert.throws(() => createDownloadPlan(unknown, { preset: 'sd' }), /上限/)
   const fetchBefore = globalThis.fetch
   try {
     globalThis.fetch = () => { throw new Error('不应请求真实登录接口') }

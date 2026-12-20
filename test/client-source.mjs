@@ -6,13 +6,7 @@
  *  - 关键 bug 修复回归点（视频模式始终带 audioId、取消态不渲染失败、成功文字对比度 token）
  *  - 可访问性关键语义存在（radiogroup/aria-live/aria-describedby/progressbar）
  */
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, resolve } from 'node:path'
-import vm from 'node:vm'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const code = readFileSync(resolve(here, '..', 'client.js'), 'utf8')
+import { code, loadClient } from './client-harness.mjs'
 
 let passed = 0
 function ok(value, msg) {
@@ -55,45 +49,7 @@ ok(code.includes('role: \'status\''), '已保存/成功标记具备 status 语�
 ok(code.includes('aria-live\': \'polite\''), 'job 状态始终 aria-live=polite')
 
 // ---- VM 加载：注册、locale、文案 ----
-const registered = []
-const injected = []
-let capturedLocale = null
-const React = {
-  createElement: (type, props, ...children) => ({ type, props, children }),
-  useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
-  useEffect: () => {},
-  useRef: (v) => ({ current: v }),
-}
-const ctx = {
-  slots: {
-    register: (meta, comp) => { registered.push({ meta, comp }); return () => {} },
-    inject: (name, fn) => { injected.push(name); fn() },
-  },
-  locale: {
-    register: (ns, dicts) => { capturedLocale = { ns, dicts }; return () => {} },
-    bind: (ns) => (key) => (capturedLocale && capturedLocale.ns === ns ? capturedLocale.dicts.zh[key] : key),
-  },
-  effect: (fn) => fn(),
-}
-const sandbox = {
-  window: {
-    __ModuleLoader__: {
-      load: (def) => {
-        const mod = def.factory((name) => {
-          if (name === 'react') return React
-          throw new Error('unknown module: ' + name)
-        })
-        mod.apply(ctx)
-        sandbox.__mod = mod
-      },
-    },
-  },
-  console, fetch: () => Promise.resolve({ json: () => Promise.resolve({}) }),
-  encodeURIComponent, String, Object, Array, Math, Number, JSON,
-}
-vm.createContext(sandbox)
-vm.runInContext(code, sandbox)
-const mod = sandbox.__mod
+const { registered, injected, capturedLocale, mod, helpers } = loadClient({ observe: true })
 ok(mod && mod.name === 'dsh-media-video-downloader-pro', '模块导出 name 正确')
 ok(JSON.stringify(mod.inject) === JSON.stringify(['slots', 'locale']), 'inject 保持 [\'slots\', \'locale\']')
 ok(injected.includes('sidebar.panellist') && injected.includes('main'), '注册了 sidebar.panellist 与 main')
@@ -133,9 +89,7 @@ ok(code.includes('onClick: function () { saveHistoryDir() }') && !code.includes(
 ok(code.includes("post('/folder-picker'") && code.includes('pickSaveDir') && code.includes('saveDirPicking'), '「更改」优先调用系统文件夹选择器；取消不报错、失败回退手动输入')
 ok(code.includes('function extractUrl(text)') && code.includes('onPaste:') && code.includes('noUrlInText'), '分享文案粘贴：自动提取链接，无链接给出明确错误')
 try {
-  const a = code.indexOf('function extractUrl(text)')
-  const b = code.indexOf('function dirOf(rel)', a)
-  const extractUrl = new Function(code.slice(a, b) + '; return extractUrl')()
+  const { extractUrl } = helpers
   ok(
     extractUrl('7.85 复制打开抖音，看看【作品】标题 https://v.douyin.com/abc123/ 复制此链接') === 'https://v.douyin.com/abc123/'
     && extractUrl('看这个 v.douyin.com/xyz987/ 好看') === 'https://v.douyin.com/xyz987/'
@@ -152,10 +106,6 @@ ok(code.includes('function qualityGroups(videos)') && code.includes('function pi
   '高级选项：按 group 分组主卡 + 帧率/编码下拉 + 自动（推荐）默认')
 
 try {
-  const a = code.indexOf('    function qualityGroups(videos) {')
-  const b = code.indexOf('    function jobStats(job) {', a)
-  const fakeT = (k) => k
-  const helpers = new Function('t', code.slice(a, b) + '; return { qualityGroups, fpsValues, codecValues, pickVariant, buildSelection }')(fakeT)
   const mock = {
     source: 'bilibili',
     hasAudio: false,

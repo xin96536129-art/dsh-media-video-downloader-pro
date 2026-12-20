@@ -2,6 +2,21 @@
 
 All notable changes to `dsh-media-video-downloader-pro` are documented here. Versions follow SemVer.
 
+## 2.1.0 - 2026-12-20
+
+Upgrade from 2.0.0: requires DSH 0.3.0-rc.2 or later and Node.js 22+. Update the panel and server together. The entire panel API now requires an authenticated, live DSH owner.
+
+- Split the host entry into tool, probe, runtime and panel services. Route every panel request through owner admission, and isolate file access, login and operations. A shared account revision invalidates pending probes and submissions in both interfaces. State queries no longer rewrite credentials. A failed cookie configuration commit restores the previous file.
+- Separate queue, history, settings/sign-in and source controls inside the single React bundle. Ignore stale responses and duplicate writes, preserve drafts and queue entries across folder changes, and stop QR polling on manual verification.
+- Resolve one immutable download plan for Bilibili, Douyin, Xiaohongshu, yt-dlp, browser fallback and direct streams. Keep legacy quality caps consistent with the executor, reject stale IDs and conflicting selections, and preserve independent artwork on transfer errors. Distinguish Bilibili split tracks from MP3 requirements. Do not assume transcoded dimensions for originals or save browser playlists as video.
+
+### Additional fixes since 2.0.0
+
+- Require DSH authentication and a live owner Peer for the entire sidebar API. Declare the supported Host at top-level `engines.dsh` (DSH 0.3.0-rc.2 or later), not under `dsh.engines`.
+- Show sign-in and permission errors in the panel. Keep per-file feedback independent and prevent whole-job retries after any output has been saved.
+- Reject incomplete HTTP ranges before replacing a download. Reuse only successfully extracted frames when falling back to a different media source.
+- Scope orphan cleanup to the originating DSH home. Keep browser and file Cookie sources mutually exclusive and report the source used by yt-dlp.
+
 ## 2.0.0 - 2026-12-19
 
 - Reworked the download panel around locally bundled courtyard artwork, responsive layouts, a keyboard-accessible cover preview, track and stream estimates, file filtering and live byte counts. Surface FFmpeg requirements before starting a job.

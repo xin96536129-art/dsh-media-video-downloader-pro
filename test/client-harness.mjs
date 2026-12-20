@@ -1,99 +1,127 @@
-/**
- * 前端测试台：模拟 __ModuleLoader__ + React，验证 client.js 能正确注册侧栏与主面板。
- */
+/** 离线加载真实单文件工厂；不安装 React、不渲染 DOM、不连接宿主。 */
+import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import vm from 'node:vm'
+import { compileFunction } from 'node:vm'
+import { setImmediate } from 'node:timers/promises'
 
-const code = readFileSync(fileURLToPath(new URL('../client.js', import.meta.url)), 'utf8')
+const filename = fileURLToPath(new URL('../client.js', import.meta.url))
+export const code = readFileSync(filename, 'utf8')
 
-const registered = []
-const injected = []
-const errors = []
+// 生产入口没有测试导出。只在测试内、工厂最终返回前取一次私有引用；
+// 所有控制器仍在原来的闭包中执行，不拼接函数片段或重写业务逻辑。
+const observed = code.replace(/return module\.exports(?=;?\s*},?\s*}\);?\s*$)/, `capture({
+  t, getJson, post, extractUrl, qualityGroups, fpsValues, codecValues, pickVariant,
+  buildSelection, selectionNotice, filterHistory, jobStats, visibleQualities,
+  historyState, settingsState, queueState, sourceState, createTasks, bindDomain, createPanelControllers,
+})
+    return module.exports`)
 
-// 最小 React 桩
-const React = {
-  createElement: (type, props, ...children) => ({ type, props, children }),
-  useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
-  useEffect: () => {},
-  useRef: (v) => ({ current: v }),
-}
-
-const ctx = {
-  slots: {
-    register: (meta, comp) => {
-      registered.push({ meta, comp })
-      return () => {}
+export function loadClient({ observe = false, locale = true, fetch = () => { throw Error('Unexpected fetch') }, setTimeout, clearTimeout } = {}) {
+  const registered = [], injected = []
+  let mod, capturedLocale, helpers
+  const ctx = {
+    slots: {
+      register(meta, comp) { registered.push({ meta, comp }); return () => {} },
+      inject(name, fn) { injected.push(name); fn() },
     },
-    inject: (name, fn) => {
-      injected.push(name)
-      try { fn() } catch (e) { errors.push('inject(' + name + '): ' + e.message) }
+    locale: locale ? {
+      register(ns, dicts) { capturedLocale = { ns, dicts }; return () => {} },
+      bind: ns => key => capturedLocale?.ns === ns ? capturedLocale.dicts.zh[key] : key,
+    } : { t: key => key },
+    effect: fn => fn(),
+  }
+  const window = { __ModuleLoader__: { load(def) {
+    mod = def.factory(name => {
+      assert.equal(name, 'react')
+      return { createElement() {} }
+    })
+    assert.equal(def.id, mod.name)
+    mod.apply(ctx)
+  } } }
+  compileFunction(observe ? observed : code, ['window', 'fetch', 'setTimeout', 'clearTimeout', 'capture'], { filename })(
+    window, fetch, setTimeout, clearTimeout, value => { helpers = value },
+  )
+  if (observe) assert.ok(helpers, '未能观测工厂返回值')
+  return { registered, injected, mod, capturedLocale, helpers }
+}
+
+/** 保留各领域独立的状态快照，只替换 I/O、时钟和 React 的 setState。 */
+export function fixture(initial = {}) {
+  const calls = [], timers = new Map(), signature = { current: null }
+  const { helpers } = loadClient({
+    observe: true,
+    fetch(url, options) {
+      const prefix = '/api/video-lens'
+      assert.ok(url.startsWith(prefix + '/'))
+      const route = url.slice(prefix.length)
+      const body = options ? JSON.parse(options.body) : undefined
+      if (options) assert.equal(options.method, 'POST')
+      return new Promise((resolve, reject) => calls.push({ route, body, resolve, reject }))
     },
-  },
-  locale: { t: (k) => k },
-}
-
-const sandbox = {
-  window: {
-    __ModuleLoader__: {
-      load: (def) => {
-        try {
-          const mod = def.factory((name) => {
-            if (name === 'react') return React
-            throw new Error('unknown module: ' + name)
-          })
-          mod.apply(ctx)
-          sandbox.__mod = mod
-        } catch (e) {
-          errors.push('factory: ' + e.message)
-        }
-      },
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn },
+    clearTimeout(fn) { timers.delete(fn) },
+  })
+  const stores = {
+    files: helpers.historyState(), settings: helpers.settingsState(),
+    queue: helpers.queueState(), source: helpers.sourceState(),
+  }
+  const names = Object.keys(stores)
+  const tasks = Object.fromEntries(names.map(name => [name, helpers.createTasks()]))
+  function edit(changes) {
+    for (const [key, value] of Object.entries(changes)) {
+      const owners = names.filter(name => Object.hasOwn(stores[name], key))
+      assert.equal(owners.length, 1, `字段 ${key} 应有唯一归属`)
+      const [name] = owners
+      stores[name] = { ...stores[name], [key]: value }
+    }
+  }
+  edit(initial)
+  function controllers() {
+    const domains = {}
+    for (const name of names) {
+      domains[name] = helpers.bindDomain(stores[name], update => { stores[name] = update(stores[name]) }, tasks[name])
+    }
+    return helpers.createPanelControllers(domains, signature)
+  }
+  return {
+    get state() { return Object.assign({}, ...Object.values(stores)) },
+    get panel() { return controllers() },
+    helpers,
+    dispose() { for (const scope of Object.values(tasks)) scope.dispose() },
+    at(route, index = -1) { return calls.filter(c => c.route === route).at(index) },
+    async reply(route, value, index) {
+      const call = this.at(route, index)
+      assert.ok(call, `No request for ${route}`)
+      assert.ok(!call.settled, `Already settled: ${route}`)
+      call.settled = true
+      if (value instanceof Error) call.reject(value)
+      else call.resolve({ status: 200, json: async () => value })
+      await setImmediate()
     },
-  },
-  console,
-  fetch: () => Promise.resolve({ json: () => Promise.resolve({}) }),
-  encodeURIComponent,
-  String,
-  Object,
-  Array,
-  Math,
-  Number,
-  JSON,
-}
-
-vm.createContext(sandbox)
-try {
-  vm.runInContext(code, sandbox)
-} catch (e) {
-  console.error('FAIL 运行 client.js:', e.message)
-  process.exit(1)
-}
-
-const mod = sandbox.__mod
-console.log('=== 模块导出 ===')
-console.log('name:', mod && mod.name)
-console.log('inject:', mod && JSON.stringify(mod.inject))
-console.log('apply:', mod && typeof mod.apply)
-
-console.log('\n=== 注册结果 ===')
-console.log('slots.inject 调用:', injected.join(', ') || '(无)')
-for (const r of registered) {
-  console.log('  slot:', r.meta.name, ' id/key:', r.meta.id || r.meta.key, ' order:', r.meta.order, ' comp:', typeof r.comp)
-  if (typeof r.meta.label === 'function') {
-    console.log('        label() ->', r.meta.label())
+    tick(ms) {
+      const match = [...timers].filter(([, delay]) => delay === ms)
+      assert.equal(match.length, 1, `Expected one timer at ${ms} ms`)
+      const [[fn]] = match
+      timers.delete(fn)
+      fn()
+    },
+    edit, calls, timers, t: helpers.t,
   }
 }
 
-if (errors.length) {
-  console.log('\n=== 错误 ===')
-  for (const e of errors) console.log('  ' + e)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { mod, registered, injected } = loadClient({ locale: false })
+  assert.equal(mod.name, 'dsh-media-video-downloader-pro')
+  assert.deepEqual(mod.inject, ['slots', 'locale'])
+  assert.deepEqual(injected, ['sidebar.panellist', 'main'])
+  assert.equal(registered.length, 2)
+  for (const { meta, comp } of registered) {
+    assert.equal(typeof comp, 'function')
+    console.log('slot:', meta.name, meta.id || meta.key, meta.label?.() || '')
+  }
+  assert.deepEqual(registered.map(r => r.meta.name), injected)
+  assert.equal(registered[0].meta.label(), '视频下载', '无 locale.bind 时回落到内置文案')
+  console.log('侧栏 + 主面板都注册：通过')
 }
-
-const okShape =
-  registered.length === 2 &&
-  registered.some((r) => r.meta.name === 'sidebar.panellist') &&
-  registered.some((r) => r.meta.name === 'main')
-
-console.log('\n=== 结论 ===')
-console.log('侧栏 + 主面板都注册:', okShape ? '✅ 通过' : '❌ 失败')
-process.exit(okShape && errors.length === 0 ? 0 : 1)

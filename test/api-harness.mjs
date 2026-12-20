@@ -58,7 +58,7 @@ function makeRes() {
 async function call(method, path, body) {
   const req = makeReq(method, path, body)
   const res = makeRes()
-  await routeHandler.handler(req, res)
+  await routeHandler.handler(req, res, { principal: { kind: 'owner' }, signal: new AbortController().signal })
   const raw = res._out.body
   const isJson = String(res._out.headers['content-type'] || '').includes('json')
   let parsed = raw

@@ -14,8 +14,7 @@ const home = join(root, 'home')
 const stateDir = join(home, 'video-lens')
 const downloads = join(root, 'downloads')
 const cookiesFile = join(stateDir, 'cookies.txt')
-// 关键：WORK_DIR 是 OS 级共享临时目录；必须把 TEMP/TMP 与插件的 VLENS_WORK_DIR 都指到本次临时根，
-// 否则 TTL 清理用例会把真实会话的旧工作目录当孤儿删掉。
+// 不让 TTL 测试扫描操作系统共享的实际工作目录。
 const testTmp = join(root, 'tmp')
 await mkdir(testTmp, { recursive: true })
 process.env.TEMP = testTmp
@@ -85,7 +84,8 @@ try {
   }
   async function route(method, path, body) {
     const res = makeRes()
-    await routeHandler.handler(makeReq(method, '/api/video-lens' + path, body), res)
+    await routeHandler.handler(makeReq(method, '/api/video-lens' + path, body), res,
+      { principal: { kind: 'owner' }, signal: new AbortController().signal })
     const raw = res._out.body
     let data = raw
     if (String(res._out.headers['content-type'] || '').includes('json') && raw) {
@@ -296,29 +296,29 @@ try {
     await writeFile(cookiesFile, '# Netscape HTTP Cookie File\n#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tSESSDATA\tdeadbeef\n.example.com\tTRUE\t/\tFALSE\t0\tfoo\tbar\n', 'utf8')
     let cfg = await settings({ cookiesFile })
     eq(cfg.status, 200, 'cookiesFile 设置成功')
-    await acquire.prepare({ ...cfg.data.settings, biliCookie: '' }, '')
+    await acquire.prepare({ ...cfg.data.settings, biliCookie: '' })
     eq(bili.hasCookie(), true, 'prepare 读取 #HttpOnly_ SESSDATA')
     const out = await route('POST', '/logout', {})
     eq(out.data.ok, true, '/logout ok')
     const after = await readFile(cookiesFile, 'utf8')
     ok(!after.includes('SESSDATA') && after.includes('foo\tbar'), '只剥掉 B 站域 cookie')
-    await acquire.prepare({ ...cfg.data.settings, biliCookie: '' }, '')
+    await acquire.prepare({ ...cfg.data.settings, biliCookie: '' })
     eq(bili.hasCookie(), false, 'logout 后 prepare 不再恢复登录')
     // 文件缺失 → 旧 STATE 镜像不能复活
     await writeFile(join(root, 'other-cookies.txt'), '# Netscape HTTP Cookie File\n.bilibili.com\tTRUE\t/\tFALSE\t0\tSESSDATA\tcafe\n', 'utf8')
     const r2 = await settings({ cookiesFile: join(root, 'other-cookies.txt') })
     eq(r2.status, 200, '切换到另一 cookie 文件')
-    await acquire.prepare({ ...r2.data.settings, biliCookie: '' }, '')
+    await acquire.prepare({ ...r2.data.settings, biliCookie: '' })
     eq(bili.hasCookie(), true, '新 cookie 文件生效')
     await rm(join(root, 'other-cookies.txt'), { force: true })
-    await acquire.prepare({ ...r2.data.settings, biliCookie: '' }, '')
+    await acquire.prepare({ ...r2.data.settings, biliCookie: '' })
     eq(bili.hasCookie(), false, 'cookiesFile 缺失时删除旧镜像，不复活')
   })
 
-  await test('TTL 清理：过期 state 记录/工作目录与孤儿目录被 cleanup 清掉', async () => {
+  await test('TTL 清理：仅清理过期记录和本实例可确认归属的孤儿目录', async () => {
     const ttl = await settings({ workTtlHours: 1 })
     eq(ttl.status, 200, 'TTL 设为 1 小时')
-    const now = new Date()
+    const { evidenceStore } = await import('../lib/storage.mjs')
     await mkdir(oldWorkDir, { recursive: true })
     await writeFile(join(oldWorkDir, 'f.jpg'), 'x')
     const old = '2000-01-01T00:00:00.000Z'
@@ -328,12 +328,15 @@ try {
     }), 'utf8')
     await mkdir(orphanDir, { recursive: true })
     await writeFile(join(orphanDir, 'x.txt'), 'x')
-    await utimes(orphanDir, new Date('2000-01-01T00:00:00Z'), new Date('2000-01-01T00:00:00Z'))
+    await utimes(orphanDir, new Date(old), new Date(old))
+    const { dir: interrupted } = await evidenceStore(stateDir, workRoot).begin()
+    await utimes(interrupted, new Date(old), new Date(old))
     const res = await tool('cleanup', {}, 'sess-prune')
     ok(res.ok, 'cleanup ok')
     eq(existsSync(join(stateDir, 'state-sess-old.json')), false, '过期 state 文件被删')
     eq(existsSync(oldWorkDir), false, '过期工作目录被删')
-    eq(existsSync(orphanDir), false, '孤儿工作目录被删')
+    eq(existsSync(orphanDir), true, '无标记的孤儿工作目录保留')
+    eq(existsSync(interrupted), false, '本实例上次中断的孤儿工作目录被删')
     ok(existsSync(join(stateDir, 'state-sess-A.json')), true, '未过期记录保留')
 
     // workTtlHours=0 表示关闭自动清理：过期记录也不应被删
