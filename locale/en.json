@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Video Downloader Pro",
-    "description": "Paste a link in the Video Download sidebar to choose quality, audio tracks, covers or gallery images. Supports Bilibili, Douyin, Xiaohongshu and yt-dlp. Ask the AI to inspect a time range in chat. The panel requires DSH owner sign-in. Other sites require Python 3.11+ or standalone yt-dlp. Merging, conversion and frame extraction require FFmpeg tools."
+    "description": "Download Bilibili, Douyin and Xiaohongshu videos at your chosen quality, pick individual photos and covers, or save a Bilibili lecture as an MP3. Ask AI in DSH to walk you through a tutorial using timestamped frames.\nPaste share text in Video Download or send a link and time range in chat. The panel requires DSH owner sign-in. Sampling, merging and MP3 conversion require FFmpeg. Use a vision model for images and yt-dlp for other supported sites."
   }
 }

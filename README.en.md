@@ -1,31 +1,33 @@
 # Video Downloader Pro
 
-**视频下载器pro** is a video downloader and visual analysis plugin for DeepSeek Harness. Save videos, image galleries and covers from Bilibili, Douyin, Xiaohongshu and other sites via yt-dlp, or ask the AI to inspect a specific time range.
+Download Bilibili, Douyin and Xiaohongshu videos at your chosen quality, pick individual photos and covers, or save a Bilibili lecture as an MP3. Ask AI in DSH to walk you through a tutorial using timestamped frames.
 
-The package ID remains `dsh-media-video-downloader-pro` and the sidebar still says **Video Download**. The new display name is in the source tree. Existing release archives are unchanged; no reinstall or settings migration is needed.
+> **“From 02:10 to 02:40, which menu did they use to change the export settings? Show me a close-up of that frame.”**
 
-- Chat tool `video_lens`: **understand first, then decide whether to download** — sample frames into timestamped contact sheets (videos) or download original images into numbered sheets (image posts), then let the model read them with `read_image`.
-- In the **Video Download** panel, inspect a link, preview the cover and choose what to save. Inspection never starts a download. The destination folder below the link is shared by **all sessions and projects**.
-- The panel ships two local crops of a sandstone courtyard. Controls follow the host's light or dark theme. After inspection the artwork contracts. Panels wider than 900px show selection and activity side by side; narrower panels stack them with a sticky selection summary.
+Paste the tutorial link and that question into DeepSeek Harness chat. The plugin samples those 30 seconds and lays out the frames in order. The model can zoom in on a button or setting so you don't have to scrub back and forth. For a photo tutorial, try asking “Which picture shows the dimensions?”
 
-**[v2.1.0 release](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.0)** · [Installable archive](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.0/dsh-media-video-downloader-pro-2.1.0.tgz): about 2.9 MB compressed, 11.1 MB unpacked. Requires DSH `>=0.3.0-rc.2` and Node.js `>=22`.
+## Save just what you need
 
-The bundled yt-dlp Python module and its accompanying files account for about 94% of unpacked bytes. There are no runtime npm dependencies. Python itself, browsers, FFmpeg and AI models are not bundled. Native site parsers do not require yt-dlp. See Installation for generic site, conversion and frame extraction requirements. Saved media and temporary frames use additional disk space.
+Open **Video Download** in the sidebar, paste the entire share message and click **Inspect**. Preview the post and make your selection. Nothing is saved to your downloads folder until you click **Start download**.
 
-### What changes in 2.1
+- **Keep a clear copy.** Pick from the resolutions, frame rates and codecs the source offers. Bilibili also lets you choose an audio track. If your selection expires, the panel asks you to choose again rather than silently switching quality.
+- **Listen on your commute.** Choose **Audio only (MP3)** to keep a lecture without storing the video. This requires FFmpeg and an available audio track from Bilibili or a site supported by yt-dlp.
+- **Collect reference images.** Only want photos 2 and 5 from a Xiaohongshu post? Select those two thumbnails. You can also save a cover without downloading the video.
 
-- The panel API now requires an authenticated DSH owner session. Update the server and panel together, restart DSH and refresh the page.
-- Changing accounts or saving settings invalidates preview handles. You may need to inspect again if a download had not started. Accepted jobs keep their destination. Switching folders refreshes history without clearing the queue; repeated clicks do not open multiple pickers.
-- Verifying a cookie stops the current QR sign-in. If verification fails, generate a new QR code. Checking engine status does not rewrite the cookie file.
-- Chat and the panel use one download plan. An expired explicit stream or audio ID is an error. Legacy `videoQn` alone can select the highest available tier at or below the cap. Without FFmpeg, Bilibili can save separate tracks but will not substitute another format for MP3. A saved cover with a failed video counts as partial success.
+Follow each item in **Download queue**. Even in another chat or project, filter **Downloads** by name or file type and click the folder icon to locate a file on disk.
+
+**[Install from npm](https://www.npmjs.com/package/dsh-media-video-downloader-pro) · [Download v2.1.1](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz) · [Release notes](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.1) · [中文](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/README.md)**
 
 ## Installation
 
-On Desktop, use DSH Plugin Manager and check the version. These CLI examples target a separate Web profile, not the Desktop profile:
+Requires **DSH `>=0.3.0-rc.2` and Node.js `>=22`**. On Desktop, install `dsh-media-video-downloader-pro` in Plugin Manager and check for version `2.1.1`. The panel requires DSH owner sign-in. For a separate Web profile, choose one of these commands:
 
 ```bash
-# install the verified 2.1.0 release
-dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.0/dsh-media-video-downloader-pro-2.1.0.tgz
+# Install the exact version from npm
+dsh plugin --profile web add dsh-media-video-downloader-pro@2.1.1
+
+# Or get the same archive from GitHub Releases
+dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz
 
 # or install from the public repository
 dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-pro
@@ -34,17 +36,19 @@ dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-p
 dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 ```
 
-Restart DSH after installing or changing server-side code (the host caches plugin modules). `client.js` changes only need a page refresh.
+Restart DSH after installing or upgrading, then refresh the page. The sidebar entry is **Video Download** and the chat tool is `video_lens`. No settings migration is needed from 2.1.0.
 
-Requirements:
+### What you need for each task
 
-- DSH `>=0.3.0-rc.2`, Node.js `>=22`. The bundled yt-dlp module requires Python 3.11+ (also checks `py -3` on Windows). Alternatively use a standalone yt-dlp executable via `ytdlpPath` or PATH. Global yt-dlp configuration is ignored.
-- Install `ffmpeg` and `ffprobe` on PATH, or set `ffmpegPath` to the executable or its folder.
-- Optional: log in to Bilibili (QR code or Cookie) to unlock 1080P / higher frame rates / 4K / HDR / 8K, depending on your account and the video itself.
+- **Inspect links.** Bilibili, Douyin and Xiaohongshu have native parsers. Quality and assets depend on the post and your account. For YouTube and other sites, use the bundled yt-dlp module with Python 3.11+ (`py -3` on Windows) or a standalone yt-dlp executable via `ytdlpPath` or PATH. Set proxies and cookies in the plugin; it ignores global yt-dlp configuration.
+- **Merge tracks, convert to MP3 or sample frames.** Install `ffmpeg` and `ffprobe` on PATH or set `ffmpegPath` to the executable or its folder. Bilibili tracks can be saved separately without FFmpeg.
+- **Ask about a video.** Use a vision-capable model. It inspects sampled frames or numbered gallery images, not continuous playback or an audio transcript. A time range selects frames for analysis; it does not trim the downloaded video.
+
+The archive is about 2.9 MB (11.1 MB unpacked). It has no runtime npm dependencies and does not include Python itself, a browser, FFmpeg or model weights. All sessions and projects share the folder you choose. Only save content you have permission to use.
 
 ## Features
 
-### Download panel (`视频下载`)
+### Download panel (Video Download)
 
 1. Paste a link or share text and choose **Inspect** (or press Enter). **Change** below the link opens the native folder picker, with manual input as a fallback.
 2. Click the cover to preview it. Escape closes the preview and restores focus.
@@ -145,6 +149,14 @@ node scripts/selfcheck.mjs          # privacy and structure only, also works in 
 ```
 
 The runner uses temporary directories and no live accounts. Install FFmpeg and ffprobe for real media checks, and set `VLENS_TEST_YTDLP=1` to exercise yt-dlp with a loopback server. Frontend tests use stubs, not a logged-in browser. Tests are not shipped. For a private preflight, add `--markers <local-file>` to selfcheck; never commit the marker list.
+
+## Release notes
+
+**2.1.1** aligns the English and Chinese descriptions, product names, examples and npm installation instructions. Download and parsing behavior is unchanged.
+
+**Upgrading from 2.0?** Update the panel and server together. Starting with 2.1 the panel requires DSH owner sign-in. Inspect a link again after switching accounts or saving settings. Active jobs keep their destination. Verifying cookies stops QR sign-in; generate a new QR code to try again.
+
+See the [full changelog](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/CHANGELOG.md).
 
 ## AI-generated content notice
 

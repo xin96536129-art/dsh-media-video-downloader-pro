@@ -1,33 +1,33 @@
 # 视频下载器pro
 
-**Video Downloader Pro** 是 DeepSeek Harness 的视频下载器和视频理解插件。粘贴链接即可挑选画质、音轨和封面，或让 AI 先看指定时段的画面。支持 B站视频下载与音频提取、抖音视频和小红书图集下载，其他站点可通过 yt-dlp 解析。
+在 DSH 里选画质下载 B站、抖音和小红书视频，挑选图集原图和封面，或把 B站课程存成 MP3。看教程时，还能让 AI 对照带时间戳的画面，一步步讲清操作。
 
-安装包名仍为 `dsh-media-video-downloader-pro`，侧栏入口仍叫「视频下载」。新版显示名称随源码更新，已发布的安装包不变，无需重新安装或迁移设置。
+> **「帮我看 02:10 到 02:40，他在哪个菜单里改了导出参数？把那一帧放大给我看。」**
 
-- 会话工具 `video_lens`：**先理解、再决定要不要下载**（抽帧 → 宫格 → 模型读图；图文作品下载原图拼宫格）。
-- 侧栏「视频下载」：粘贴分享文案，确认保存目录，预览封面后再选画质、音轨和图片。解析不会自动下载。
-- 下载文件写到普通目录，**所有会话、所有项目共享**；历史列表直接扫描该目录。
+把教程链接和这句话一起发到 DeepSeek Harness 对话里。插件会从这 30 秒里抽取画面，按时间排成一张张拼图。AI 可以放大其中一帧，帮你核对按钮名称和参数，不用来回拖进度条。遇到多图教程，也可以直接问「哪张图写了尺寸？」
 
-**[v2.1.0 发布页](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.0)** · [安装包](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.0/dsh-media-video-downloader-pro-2.1.0.tgz) 约 2.9 MB，解包约 11.1 MB。要求 DSH `>=0.3.0-rc.2`、Node.js `>=22`。
+## 只保存你需要的内容
 
-包内约 94% 的文件字节是 yt-dlp 的 Python 模块和附带资料。无需安装额外的运行时 npm 依赖，不捆绑 Python 解释器、浏览器、FFmpeg 或 AI 模型。原生站点解析不以安装 yt-dlp 为前提；通用站点、转码和抽帧的要求见下方「安装」。下载成品和临时帧另占磁盘空间。
+打开侧栏 **「视频下载」**，直接粘贴整段分享文案，点 **「解析链接」**。先预览，再选择；点 **「开始下载」** 才会保存。
 
-### 2.1 的使用变化
+- **留一份清晰的视频**：按来源提供的画质、帧率和编码挑选，B站还能单独选音轨。选中的版本失效时会提示你重新选择，不会自动换成另一档。
+- **通勤路上听课程**：选「仅音频（MP3）」，不用再存一份视频。适用于有可用音轨的 B站和 yt-dlp 来源，转 MP3 需要 FFmpeg。
+- **收集图片素材**：小红书图集里只喜欢第 2、5 张？在缩略图上勾选这两张就行。也可以只存视频封面，不必下载整条视频。
 
-- 侧栏接口现在要求 DSH 登录及有效的所有者身份。旧版用户请一并更新后端和面板，重启 DSH 并刷新页面。
-- 切换账号或保存设置会使旧预览引用失效。仍在解析、尚未启动的下载可能需要重新解析；已启动任务继续使用原保存目录。切换目录只刷新历史，不清空队列。重复点击选择目录不会同时打开多个对话框。
-- 扫码期间改用 Cookie 验证会停止本次扫码，即使验证失败也要重新生成二维码。查看引擎状态不会重写 Cookie 文件。
-- 会话工具和侧栏共用一份下载计划。指定的流或音轨失效时会报错，不会自动换成其他流。旧接口只给 `videoQn` 时可取不高于目标的最高档。B 站无 FFmpeg 时可分轨保存；要求 MP3 时不会改存其他格式。视频传输失败但封面已保存时，任务显示部分成功。
+在 **「下载队列」** 看每项进度。换了对话或项目，仍能在 **「已下载」** 按文件名或格式找回文件，点文件夹图标就能定位到本地目录。
 
----
+**[从 npm 安装](https://www.npmjs.com/package/dsh-media-video-downloader-pro) · [下载 v2.1.1 安装包](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz) · [版本说明](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.1) · [English](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/README.en.md)**
 
 ## 安装
 
-桌面版请在 DSH「插件管理」中安装并核对版本。以下 CLI 示例仅用于独立的 Web profile，不修改桌面版 profile：
+需要 **DSH `>=0.3.0-rc.2` 和 Node.js `>=22`**。桌面版请在「插件管理」中按包名 `dsh-media-video-downloader-pro` 安装，核对版本为 `2.1.1`。面板需以 DSH 所有者身份登录。仅使用独立 Web profile 时，选择下面一种安装方式：
 
 ```bash
-# 安装经过验证的 2.1.0 发行包
-dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.0/dsh-media-video-downloader-pro-2.1.0.tgz
+# 从 npm 安装指定版本
+dsh plugin --profile web add dsh-media-video-downloader-pro@2.1.1
+
+# 或从 GitHub Releases 安装同一份包
+dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz
 
 # 或从公开仓库安装默认分支
 dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-pro
@@ -36,9 +36,15 @@ dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-p
 dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 ```
 
-改完源码后**需要重启 DSH**（宿主会缓存插件模块）；`client.js` 改动刷新页面即可。
+安装或升级后重启 DSH，刷新页面。**视频下载器pro（Video Downloader Pro）** 的侧栏入口是「视频下载」，会话工具是 `video_lens`。从 2.1.0 升级无需迁移设置。
 
-前置：推荐同时安装 `ffmpeg` 和 `ffprobe`；`ffmpegPath` 可填可执行文件或所在目录。随包的 yt-dlp 模块需要 **Python 3.11+**（Windows 也会查找 `py -3`）。也可设置 `ytdlpPath` 或使用 PATH 中的独立 yt-dlp。插件忽略其全局配置文件，请在插件里配置代理和 Cookie。
+### 按需准备
+
+- **解析链接**：B站、抖音、小红书有原生解析，画质和素材取决于作品与账号权限。YouTube 等其他站点可用随包的 yt-dlp 模块（需 Python 3.11+，Windows 也查找 `py -3`），或通过 `ytdlpPath` / PATH 使用独立 yt-dlp。代理和 Cookie 请在插件里配置，不读取 yt-dlp 全局配置。
+- **合并音画、转 MP3、抽帧**：推荐安装 `ffmpeg` 和 `ffprobe`。`ffmpegPath` 可填可执行文件或所在目录。没有 FFmpeg 时，B站视频与音轨可以分开保存。
+- **在对话中看画面**：需支持读图的模型。模型看到的是抽取的画面或图集拼图，不是逐帧回放或语音转写。时间范围用于看画面，不会把下载的视频裁成片段。
+
+安装包约 2.9 MB，解包约 11.1 MB。无额外运行时 npm 依赖，不含 Python 解释器、浏览器、FFmpeg 或模型。文件保存在你选择的目录，各会话和项目共享。请只保存有权使用的内容。
 
 ---
 
@@ -210,7 +216,11 @@ dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 
 ## 更新日志
 
-各版本改动与发布记录见 [CHANGELOG.md](CHANGELOG.md)。
+**2.1.1** 统一中英文名称和简介，新增按场景使用的示例与 npm 安装命令。下载与解析逻辑不变。
+
+**从 2.0 升级**：请同时更新后端和面板。2.1 起面板要求 DSH 所有者登录。切换账号或保存设置后，旧预览需要重新解析，已启动的任务仍保存到原目录。手动验证 Cookie 会停止扫码；如需扫码，请重新生成二维码。
+
+更多变化见 [完整更新日志](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/CHANGELOG.md)。
 
 ---
 

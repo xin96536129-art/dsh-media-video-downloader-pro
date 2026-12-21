@@ -2,9 +2,10 @@
 
 All notable changes to `dsh-media-video-downloader-pro` are documented here. Versions follow SemVer.
 
-## Unreleased
+## 2.1.1 - 2026-12-21
 
-- Use 视频下载器pro (Video Downloader Pro) for the plugin manager, panel and chat cards. Keep the sidebar label, package ID, `video_lens` tool, API routes and storage paths unchanged. Existing release archives have not been rebuilt.
+- 统一插件管理、面板和会话卡片的显示名称。中英文简介改用教程画面、课程音频和图集选图示例，补充 npm 安装命令。下载、解析、账号和存储逻辑不变，无需迁移设置。
+- Use 视频下载器pro (Video Downloader Pro) in Plugin Manager, the panel and chat cards. Add matching bilingual examples for inspecting tutorials, saving lectures as MP3 and choosing photos, plus npm installation instructions. The sidebar label, package ID, `video_lens` tool, routes, storage paths and media behavior are unchanged.
 
 ## 2.1.0 - 2026-12-20
 
