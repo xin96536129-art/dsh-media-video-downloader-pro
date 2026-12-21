@@ -2,6 +2,12 @@
 
 All notable changes to `dsh-media-video-downloader-pro` are documented here. Versions follow SemVer.
 
+## 2.1.2 - 2026-12-21
+
+- 限制原生请求携带的 Cookie，切换来源时使过期身份和解析结果失效。停止镜像外部 Cookie 文件，退出时断开外部来源，不修改原件。Windows 按当前用户保护登录凭据和代理秘密，其他系统仅保留在内存中。设置不再回显密码。
+- 隔离媒体进程的凭据输入和第三方文件回写。恢复浏览器沙箱，使用单次临时资料目录。升级时请同时更新后端和面板，并查看说明中的旧数据处理方式。
+- Scope native cookies to the request, invalidate stale identities, and stop mirroring or editing external jars. Protect saved secrets per Windows user or keep them in memory on other platforms. Remove passwords from settings responses, isolate media-tool credentials and use sandboxed, temporary fallback browser profiles. Upgrade the panel and backend together; see the README for legacy state.
+
 ## 2.1.1 - 2026-12-21
 
 - 统一插件管理、面板和会话卡片的显示名称。中英文简介改用教程画面、课程音频和图集选图示例，补充 npm 安装命令。下载、解析、账号和存储逻辑不变，无需迁移设置。

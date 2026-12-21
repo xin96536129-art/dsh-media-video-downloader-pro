@@ -16,27 +16,21 @@ Open **Video Download** in the sidebar, paste the entire share message and click
 
 Follow each item in **Download queue**. Even in another chat or project, filter **Downloads** by name or file type and click the folder icon to locate a file on disk.
 
-**[Install from npm](https://www.npmjs.com/package/dsh-media-video-downloader-pro) · [Download v2.1.1](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz) · [Release notes](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.1) · [中文](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/README.md)**
+**[npm](https://www.npmjs.com/package/dsh-media-video-downloader-pro) · [Download v2.1.2](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.2/dsh-media-video-downloader-pro-2.1.2.tgz) · [Release notes](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.2) · [中文](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/v2.1.2/README.md)**
 
 ## Installation
 
-Requires **DSH `>=0.3.0-rc.2` and Node.js `>=22`**. On Desktop, install `dsh-media-video-downloader-pro` in Plugin Manager and check for version `2.1.1`. The panel requires DSH owner sign-in. For a separate Web profile, choose one of these commands:
+Requires **DSH `>=0.3.0-rc.2` and Node.js `>=22`**. The panel requires DSH owner sign-in. In Desktop, install `dsh-media-video-downloader-pro@2.1.2` in Plugin Manager. If your catalog or mirror still lists an older release, use the GitHub archive above. For a separate Web profile, choose one of these commands:
 
 ```bash
-# Install the exact version from npm
-dsh plugin --profile web add dsh-media-video-downloader-pro@2.1.1
+# npm
+dsh plugin --profile web add dsh-media-video-downloader-pro@2.1.2
 
-# Or get the same archive from GitHub Releases
-dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz
-
-# or install from the public repository
-dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-pro
-
-# local development: link the checkout
-dsh plugin --profile web add link:./dsh-media-video-downloader-pro
+# Or use the identical GitHub Release archive
+dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.2/dsh-media-video-downloader-pro-2.1.2.tgz
 ```
 
-Restart DSH after installing or upgrading, then refresh the page. The sidebar entry is **Video Download** and the chat tool is `video_lens`. No settings migration is needed from 2.1.0.
+Update the panel and backend together, restart that instance and refresh the page. The sidebar entry is **Video Download** and the chat tool is `video_lens`. See “Credentials and legacy state” below before upgrading.
 
 ### What you need for each task
 
@@ -66,7 +60,8 @@ The archive is about 2.9 MB (11.1 MB unpacked). It has no runtime npm dependenci
 ### Settings (in-panel sub-view)
 
 - **Saving & network**: save folder, proxy (system / online / offline / none), Cookie file (Netscape format, `#HttpOnly_` supported).
-- **Cookies & sign-in**: choosing a browser (yt-dlp only) or a Cookie file clears the other setting. Legacy configurations with both prefer the file and never switch accounts when it goes missing. Bilibili supports account status, QR login, pasting a Cookie and signing out.
+- **Cookies & sign-in**: switching to a browser (yt-dlp only) or a Cookie file replaces imported cookies and clears the saved Bilibili login. Legacy configurations with both prefer the file and never switch accounts when it goes missing. Signing out disconnects external sources without editing them. It removes only Bilibili rows from pasted imports. Use **Clear all imported cookies** to remove the rest.
+- **Proxy**: only the scheme and endpoint are displayed. Leave blank to keep it, enter a complete replacement or clear it to resume system settings. Do not enter secrets directly in the configuration file.
 - **Engines**: yt-dlp version, ffmpeg readiness and path.
 - Advanced options (`maxFrames`, `minFrames`, `sheetCanvas`, `sheetCells`, `jpegQuality`, `workTtlHours`, `ffmpegPath`, `ytdlpPath`, `browserPath`, ...) remain in `$DSH_HOME/video-lens/config.json`.
 
@@ -111,7 +106,11 @@ Config lives in `$DSH_HOME/video-lens/config.json`. The panel only exposes every
 }
 ```
 
-Runtime state: `cookies.txt`, `ttwid.json`, `browser-profile/`, `state-<session>.json` under `$DSH_HOME/video-lens/`.
+### Credentials and legacy state
+
+- On Windows, system PowerShell calls current-user DPAPI for QR sign-ins, pasted cookies and private proxies. Protection failures never fall back to plaintext. Other processes running as the same user may be able to decrypt them. On other platforms or when Node forbids child processes, these values are memory-only; re-enter them after restart. File paths, browser selection and ordinary preferences still persist.
+- Legacy plaintext settings and active internal imports migrate on the next successful save, never on a status read. Switching sources, clearing or signing out retires the reserved `cookies.txt` and `ttwid.json` under `$DSH_HOME/video-lens/`. Keep external originals elsewhere. Old `browser-profile/` folders are neither used nor deleted; verify ownership and close related windows before manual removal. If the original Windows account is unavailable, removing `protectedValues` with the host stopped discards all stored secrets. `state-<session>.json` stores per-session records.
+- Native requests enforce cookie scope, Secure and expiry. Douyin visitor IDs stay in memory. External jars are read-only. Bundled yt-dlp accepts scoped cookies via stdin; standalone binaries use restricted temporary copies. FFmpeg inputs requiring cookies use a temporary loopback relay that drops credentials on redirects. Browser fallbacks use fresh sandboxed profiles and may require verification again. Third-party tools may pass sensitive arguments to their own children. Crashes or locked files can leave temporary data behind.
 
 Only orphan work directories marked for this `DSH_HOME` are eligible for automatic cleanup. Existing records can still use legacy directories. Failed or empty frames are not reused for direct or proxy seeks. Streamed downloads accept HTTP 206 only when the range covers the entire resource and the byte count matches.
 
@@ -152,7 +151,7 @@ The runner uses temporary directories and no live accounts. Install FFmpeg and f
 
 ## Release notes
 
-**2.1.1** aligns the English and Chinese descriptions, product names, examples and npm installation instructions. Download and parsing behavior is unchanged.
+**2.1.2** fixes cookie scope and account switching. Signing out no longer edits external cookie files, and settings responses no longer include proxy passwords. See “Credentials and legacy state” before upgrading.
 
 **Upgrading from 2.0?** Update the panel and server together. Starting with 2.1 the panel requires DSH owner sign-in. Inspect a link again after switching accounts or saving settings. Active jobs keep their destination. Verifying cookies stops QR sign-in; generate a new QR code to try again.
 

@@ -16,27 +16,21 @@
 
 在 **「下载队列」** 看每项进度。换了对话或项目，仍能在 **「已下载」** 按文件名或格式找回文件，点文件夹图标就能定位到本地目录。
 
-**[从 npm 安装](https://www.npmjs.com/package/dsh-media-video-downloader-pro) · [下载 v2.1.1 安装包](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz) · [版本说明](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.1) · [English](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/README.en.md)**
+**[npm](https://www.npmjs.com/package/dsh-media-video-downloader-pro) · [下载 v2.1.2 安装包](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.2/dsh-media-video-downloader-pro-2.1.2.tgz) · [版本说明](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.1.2) · [English](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/v2.1.2/README.en.md)**
 
 ## 安装
 
-需要 **DSH `>=0.3.0-rc.2` 和 Node.js `>=22`**。桌面版请在「插件管理」中按包名 `dsh-media-video-downloader-pro` 安装，核对版本为 `2.1.1`。面板需以 DSH 所有者身份登录。仅使用独立 Web profile 时，选择下面一种安装方式：
+需要 **DSH `>=0.3.0-rc.2` 和 Node.js `>=22`**，面板需以 DSH 所有者身份登录。桌面版请在「插件管理」中安装 `dsh-media-video-downloader-pro@2.1.2`。如果市场或镜像仍显示旧版本，可改用上方 GitHub 安装包。独立 Web profile 可选以下一种方式：
 
 ```bash
-# 从 npm 安装指定版本
-dsh plugin --profile web add dsh-media-video-downloader-pro@2.1.1
+# npm
+dsh plugin --profile web add dsh-media-video-downloader-pro@2.1.2
 
-# 或从 GitHub Releases 安装同一份包
-dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.1/dsh-media-video-downloader-pro-2.1.1.tgz
-
-# 或从公开仓库安装默认分支
-dsh plugin --profile web add github:xin96536129-art/dsh-media-video-downloader-pro
-
-# 或链接本地源码目录
-dsh plugin --profile web add link:./dsh-media-video-downloader-pro
+# 或使用同一份 GitHub Release 安装包
+dsh plugin --profile web add https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/download/v2.1.2/dsh-media-video-downloader-pro-2.1.2.tgz
 ```
 
-安装或升级后重启 DSH，刷新页面。**视频下载器pro（Video Downloader Pro）** 的侧栏入口是「视频下载」，会话工具是 `video_lens`。从 2.1.0 升级无需迁移设置。
+同时更新后端和面板，重启对应实例并刷新页面。侧栏入口是「视频下载」，会话工具是 `video_lens`。升级前请阅读下方「凭据与旧数据」。
 
 ### 按需准备
 
@@ -116,11 +110,12 @@ dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 点击 Header 右上「设置」进入（面板内子视图，不弹窗）；「返回下载」回到工作台。窄屏自动堆叠。
 
 - **保存与网络**：保存目录（必填绝对路径）、代理（显示 系统代理 / 在线 / 未监听 / 未配置）、Cookie 文件（Netscape 格式，支持 `#HttpOnly_` 行）；逐行保存，保存后行内显示「已保存」，出错在顶部显示 `role=alert` 错误并把字段标红。
-- **Cookie 与登录**：浏览器来源（**仅对 yt-dlp 生效**）和 Cookie 文件二选一，启用其中一项即清空另一项的设置。旧配置同时指定两者时，优先使用文件；文件丢失不会改用浏览器账号。B 站支持查看账号状态、扫码登录、粘贴 Cookie、退出登录（同时清掉 cookies 文件里 B 站域 Cookie）。
+- **Cookie 与登录**：切换到外部文件或浏览器（仅 yt-dlp）会替换导入内容、清除原 B 站登录。旧配置同时指定两者时文件优先，文件丢失不回退到浏览器。退出会断开外部来源，不修改原件；对粘贴导入的多站 Cookie 仅移除 B 站行。需要全部移除时选「清空所有已导入的 Cookie」。
+- **代理**：仅显示协议和端点。输入框留空不改，替换时填完整地址；「清除代理」会恢复系统代理。不要把密码直接写在配置文件里。
 - **引擎状态**：yt-dlp 版本、ffmpeg 是否就绪与路径。
 - 高级参数（`maxFrames`、`minFrames`、`sheetCanvas`、`sheetCells`、`jpegQuality`、`workTtlHours`、`ffmpegPath`、`ytdlpPath`、`browserPath` 等）继续保存在 `$DSH_HOME/video-lens/config.json`，不放进面板。
 
-示例（`$DSH_HOME/video-lens/config.json`，面板里能改的保存目录/代理/Cookie 也可直接写这里）：
+非敏感配置示例（`$DSH_HOME/video-lens/config.json`）：
 
 ```json
 {
@@ -151,12 +146,12 @@ dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 - yt-dlp 对直链/部分通用页面只给顶层直链时，补一条「原画」档位，并用 ffprobe 补时长与分辨率。
 - 浏览器兜底源无时长时，`understand` 会用 ffprobe 对直链补时长后再规划抽帧；HLS（m3u8）直链暂不支持下载（会明确报错）。
 
-状态与登录数据隔离在 `$DSH_HOME/video-lens/`：
-- `config.json` 配置
-- `cookies.txt`（Netscape 格式，供引擎/yt-dlp 使用；`cookiesFile` 指向的文件会同步到这里）
-- `ttwid.json`（抖音匿名访客标识，缓存 7 天）
-- `browser-profile/`（小红书兜底浏览器的独立 profile）
-- `state-<session>.json`（各会话的理解记录；会话 id 来自 DSH 的 `ToolRunContext.agent.session.id`，无会话路径（如面板 HTTP）退回 `state-default.json`）
+### 凭据与旧数据
+
+- Windows 通过系统 PowerShell 调用当前用户 DPAPI，保护扫码登录、粘贴的 Cookie 和含身份或令牌的代理。保护失败不写明文。同一系统用户下的其他程序仍可能解密。其他系统或 Node 禁止子进程时只保存在内存，重启后需重新输入。外部文件路径、浏览器选择和普通设置仍会保存。
+- 旧版明文配置及其正在使用的内部 `cookies.txt` 在下一次成功保存时迁移，仅读取状态不会改写。切换来源、清空或退出后清理插件数据目录 `$DSH_HOME/video-lens/` 中保留的 `cookies.txt` 和 `ttwid.json`，不要把源文件放在这两个位置。旧 `browser-profile/` 不再使用，也不会代删；如需移除，请先关闭相关窗口并确认归属。跨账户迁移无法解密时，请用原账户清空凭据；若决定放弃全部已存秘密，可停机后移除配置中的 `protectedValues` 字段。
+- 原生请求按主机、路径、安全标记和到期时间选用 Cookie。抖音匿名标识仅驻留内存。外部 Cookie 文件只读；内置 yt-dlp 通过标准输入接收筛选后的 Cookie，独立版使用限权临时副本。含 Cookie 的 FFmpeg 输入通过本机回环临时转发，不向跳转目标转发登录头。浏览器兜底使用默认沙箱和单次临时目录，可能需要重新验证。第三方程序自行启动的进程仍可能显示敏感参数，异常断电或文件占用也可能留下临时文件。
+- `state-<session>.json` 保存各会话的理解记录；没有会话时用 `state-default.json`。
 
 临时工作目录：系统临时目录下的 `dsh-media-video-downloader-pro/vlens-<UUID>/`。理解记录不保存源链接。
 
@@ -216,7 +211,7 @@ dsh plugin --profile web add link:./dsh-media-video-downloader-pro
 
 ## 更新日志
 
-**2.1.1** 统一中英文名称和简介，新增按场景使用的示例与 npm 安装命令。下载与解析逻辑不变。
+**2.1.2** 修复 Cookie 作用域和身份切换问题，退出时不再改写外部 Cookie 文件，设置不再回显代理密码。升级时请查看「凭据与旧数据」。
 
 **从 2.0 升级**：请同时更新后端和面板。2.1 起面板要求 DSH 所有者登录。切换账号或保存设置后，旧预览需要重新解析，已启动的任务仍保存到原目录。手动验证 Cookie 会停止扫码；如需扫码，请重新生成二维码。
 

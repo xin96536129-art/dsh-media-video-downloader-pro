@@ -30,7 +30,7 @@ await mkdir(stateDir, { recursive: true })
 await mkdir(downloads, { recursive: true })
 await writeFile(cookiesFile, '# Netscape HTTP Cookie File\n', 'utf8')
 await writeFile(join(stateDir, 'config.json'), JSON.stringify({
-  downloadDir: downloads, cookiesFile, proxy: '', minFrames: 6, maxFrames: 120,
+  downloadDir: downloads, cookiesFile: '', proxy: '', minFrames: 6, maxFrames: 120,
   sheetCanvas: 1536, sheetCells: 9, jpegQuality: 3, workTtlHours: 24,
 }, null, 2))
 process.env.DSH_HOME = home
@@ -294,17 +294,22 @@ try {
     ok(def.ok && !def.message.includes('虚构记录'), '无 exec 时不串入 sess-A')
   })
 
-  await test('cookie：HttpOnly SESSDATA 生效；/logout 清掉 cookie 文件；空/缺失 cookiesFile 清旧镜像', async () => {
+  await test('cookie：HttpOnly 生效；/logout 迁移旧版内部文件；缺失外部文件不复活', async () => {
     await writeFile(cookiesFile, '# Netscape HTTP Cookie File\n#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tSESSDATA\tdeadbeef\n.example.com\tTRUE\t/\tFALSE\t0\tfoo\tbar\n', 'utf8')
-    let cfg = await settings({ cookiesFile })
-    eq(cfg.status, 200, 'cookiesFile 设置成功')
-    await acquire.prepare({ ...cfg.data.settings, biliCookie: '' })
+    eq((await settings({ cookiesFile })).status, 400, '不允许选择内部保留的缓存路径')
+    const configPath = join(stateDir, 'config.json')
+    const legacy = JSON.parse(await readFile(configPath, 'utf8'))
+    await writeFile(configPath, JSON.stringify({ ...legacy, cookiesFile }))
+    const { loadConfig } = await import('../lib/runtime.mjs')
+    await acquire.prepare(await loadConfig())
     eq(bili.hasCookie(), true, 'prepare 读取 #HttpOnly_ SESSDATA')
     const out = await route('POST', '/logout', {})
     eq(out.data.ok, true, '/logout ok')
-    const after = await readFile(cookiesFile, 'utf8')
+    const stored = await loadConfig()
+    const after = stored.cookieText
+    ok(!existsSync(cookiesFile) && !stored.cookiesFile, '不保留旧版明文镜像')
     ok(!after.includes('SESSDATA') && after.includes('foo\tbar'), '只剥掉 B 站域 cookie')
-    await acquire.prepare({ ...cfg.data.settings, biliCookie: '' })
+    await acquire.prepare(stored)
     eq(bili.hasCookie(), false, 'logout 后 prepare 不再恢复登录')
     // 文件缺失 → 旧 STATE 镜像不能复活
     await writeFile(join(root, 'other-cookies.txt'), '# Netscape HTTP Cookie File\n.bilibili.com\tTRUE\t/\tFALSE\t0\tSESSDATA\tcafe\n', 'utf8')
@@ -312,6 +317,7 @@ try {
     eq(r2.status, 200, '切换到另一 cookie 文件')
     await acquire.prepare({ ...r2.data.settings, biliCookie: '' })
     eq(bili.hasCookie(), true, '新 cookie 文件生效')
+    ok(!existsSync(cookiesFile), '不再完整复制外部文件')
     await rm(join(root, 'other-cookies.txt'), { force: true })
     await acquire.prepare({ ...r2.data.settings, biliCookie: '' })
     eq(bili.hasCookie(), false, 'cookiesFile 缺失时删除旧镜像，不复活')

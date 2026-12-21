@@ -79,6 +79,8 @@ try {
   }
   assert.notEqual((await request('GET', '/another.webp')).status, 200)
   await writeFile(cfg, JSON.stringify({ oldSetting: 'persist', biliCookie: 'not-visible', workTtlHours: 0 }))
+  const old = JSON.parse((await request('GET', '/settings')).text).settings
+  assert.ok(old.needsMigration && old.hasSavedLogin && !JSON.stringify(old).includes('not-visible'))
   await Promise.all([{ sheetCanvas: 1000 }, { sheetCells: 4 }, { maxFrames: 20 }, { proxy: 'socks5://localhost:1080' }].map(async patch => {
     const res = await request('POST', '/settings', patch)
     assert.equal(res.status, 200)
@@ -86,20 +88,24 @@ try {
   }))
   const next = JSON.parse(await readFile(cfg, 'utf8'))
   assert.deepEqual([next.oldSetting, next.biliCookie, next.maxFrames, next.sheetCanvas, next.sheetCells, next.proxy],
-    ['persist', 'not-visible', 20, 1000, 4, 'socks5://localhost:1080'])
+    ['persist', undefined, 20, 1000, 4, 'socks5://localhost:1080'])
+  const { loadConfig } = await import('../lib/runtime.mjs')
+  assert.ok((await loadConfig()).biliCookie === 'not-visible' && !JSON.stringify(next).includes('not-visible'))
   assert.equal((await request('POST', '/settings', { biliCookie: 'new' })).status, 400)
+  assert.equal((await request('POST', '/settings', { cookieText: 'new' })).status, 400)
   const jar = join(root, 'dummy-jar.txt')
   await writeFile(jar, '# Netscape HTTP Cookie File\n')
   const browser = { cookiesFromBrowser: 'firefox' }
   const file = { cookiesFile: jar }
   assert.deepEqual(cookieOptions(browser), { source: 'browser', args: ['--cookies-from-browser', 'firefox'] })
-  assert.deepEqual(cookieOptions({ ...file, ...browser }), { source: 'file', args: ['--cookies', jar] })
+  assert.deepEqual(cookieOptions({ ...file, ...browser }), { source: 'file', args: [] })
   assert.deepEqual(cookieOptions({ ...browser, cookiesFile: jar + '.missing' }), { source: 'none', args: [] })
   const sources = async () => {
     const { settings } = JSON.parse((await request('GET', '/settings')).text)
     return [settings.cookiesFile, settings.cookiesFromBrowser]
   }
   assert.equal((await request('POST', '/login/browser', { browser: 'firefox' })).status, 200)
+  assert.ok(!(await loadConfig()).biliCookie)
   assert.deepEqual(await sources(), ['', 'firefox'])
   assert.equal((await request('POST', '/settings', file)).status, 200)
   assert.deepEqual(await sources(), [jar, ''], '保存文件后不能继续从浏览器传递另一个账号')
@@ -127,7 +133,8 @@ try {
     assert.equal((await fetchArtwork('https://example.invalid/no-extension')).type, 'image/png')
     globalThis.fetch = async () => new Response('{}')
     await request('POST', '/login', { cookie: 'not-a-login' })
-    assert.equal(JSON.parse(await readFile(cfg, 'utf8')).biliCookie, 'not-visible')
+    assert.ok(!JSON.parse(await readFile(cfg, 'utf8')).biliCookie)
+    assert.equal((await loadConfig()).biliCookie, process.platform === 'win32' && next.protectedValues.type === 'windows' ? 'not-visible' : '')
   } finally { globalThis.fetch = fetchBefore }
   for (const res of [new Response(''), new Response('denied', { headers: { 'content-type': 'text/html' } })]) {
     await assert.rejects(streamResponseToFile(res, join(root, 'movie.mp4')))

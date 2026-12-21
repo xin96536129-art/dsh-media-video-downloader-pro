@@ -222,14 +222,15 @@ test('account changes queued behind another write re-check permission on their t
   assert.equal(commits, 1)
 })
 
-test('logout strips only the target site from both cookie files', async t => {
+test('logout detaches an external jar without rewriting it or reimporting the old mirror', async t => {
   const custom = join(root, 'fixture.txt'), mirror = join(root, 'video-lens', 'cookies.txt')
   const row = host => `${host}\tTRUE\t/\tTRUE\t0\tname\tfixture\n`
   await mkdir(join(root, 'video-lens'), { recursive: true })
   for (const file of [custom, mirror]) await writeFile(file, row('#HttpOnly_.bilibili.com') + row('notbilibili.com'))
-  const { request } = panel(t, { loadConfig: async () => ({ cookiesFile: custom }) })
+  const { request, writes } = panel(t, { loadConfig: async () => ({ cookiesFile: custom }) })
   assert.equal((await request('/logout', {})).data.ok, true)
-  for (const file of [custom, mirror]) assert.equal(await readFile(file, 'utf8'), row('notbilibili.com'))
+  assert.equal(await readFile(custom, 'utf8'), row('#HttpOnly_.bilibili.com') + row('notbilibili.com'))
+  assert.deepEqual(writes[0], { biliCookie: '', cookiesFile: '', cookiesFromBrowser: '', cookieText: '' })
 })
 
 test('revocation between staging and rename preserves the original file and removes the staged copy', async () => {
@@ -243,7 +244,7 @@ test('revocation between staging and rename preserves the original file and remo
 })
 
 for (const fault of ['revoke', 'disk']) {
-  test(`import rolls back the active cookie file and invalidates previews on ${fault}`, async t => {
+  test(`failed protected import leaves existing files untouched and invalidates previews on ${fault}`, async t => {
     const mirror = join(root, 'video-lens', 'cookies.txt'), peer = new AbortController()
     await mkdir(join(root, 'video-lens'), { recursive: true })
     await writeFile(mirror, 'original')
@@ -252,7 +253,8 @@ for (const fault of ['revoke', 'disk']) {
       universalProbe: () => { probes++; return preview() }, download: () => ({ id: 'ok' }),
       loadConfig: async () => ({ cookiesFile: mirror }),
       persistSettings: async (patch, check) => {
-        assert.equal(patch.cookiesFile, mirror)
+        assert.equal(patch.cookiesFile, '')
+        assert.match(patch.cookieText, /example\.invalid/)
         if (fault === 'revoke') peer.abort()
         check()
         throw new Error('synthetic disk failure')

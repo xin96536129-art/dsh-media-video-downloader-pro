@@ -180,7 +180,12 @@ window.__ModuleLoader__.load({
       opening: '打开中…',
       openFailed: '打开失败',
       settingsTitle: '设置',
-      settingsDesc: '设置保存在本机；修改后立即生效。',
+      settingsDesc: '每项设置单独保存，保存后立即生效。',
+      secretWindows: '代理凭据和登录 Cookie 由 Windows DPAPI 加密保存在本机。',
+      secretSession: '代理凭据和登录 Cookie 仅保存在内存中，重启宿主后需重新输入。',
+      secretNone: '插件尚未保存代理凭据或登录 Cookie。',
+      secretLegacy: '旧版凭据仍以明文保存。下次成功保存设置时将迁移，也可以直接清除凭据。',
+      forgetLogin: '清除已保存的登录',
       sectionSaveNetwork: '保存与网络',
       saveDir: '保存目录',
       saveDirHint: '绝对路径；下载完成后「已下载」会扫描这个目录。',
@@ -192,18 +197,24 @@ window.__ModuleLoader__.load({
       pickingFolder: '正在选择…',
       pickerUnavailable: '无法打开系统文件夹选择器，请手动输入路径',
       proxy: '代理',
-      proxyHint: '留空使用系统代理；仅影响 yt-dlp 与部分下载。',
-      proxyNone: '未配置（留空使用系统代理）',
+      proxyHint: '留空不更改，替换时请输入完整地址。清除会移除凭据并恢复系统代理。仅影响 yt-dlp 和部分下载。',
+      proxyNone: '未配置代理',
+      proxyProtected: '代理凭据已隐藏',
+      clearProxy: '清除代理',
+      proxyFailed: '代理保存失败，请检查地址和协议（HTTP、HTTPS 或 SOCKS）。',
       proxyOnline: '在线',
       proxyOffline: '未监听',
       proxySystem: '系统代理',
       statusLoading: '读取中…',
       sectionCookies: 'Cookie 与登录',
-      cookieFile: 'Cookie 文件',
-      cookieFileHint: 'Netscape 格式；留空则不用文件 Cookie。',
+      cookieSourceHint: '切换 Cookie 来源会替换已导入的 Cookie，并清除插件保存的 B 站登录。',
+      cookieFile: '外部 Cookie 文件路径',
+      cookieFileHint: '只读 Netscape 文件，不在插件目录保留副本。清空路径后保存即可断开。',
       cookieFilePlaceholder: 'C:/Users/you/cookies.txt',
+      importedCookies: '正在使用已导入的 Netscape Cookie（内容隐藏）',
+      clearImported: '清空所有已导入的 Cookie',
       browserCookie: '从浏览器读取 Cookie',
-      browserCookieHint: '仅 yt-dlp 生效；切换会清空上方的 Cookie 文件设置。',
+      browserCookieHint: '仅用于 yt-dlp。浏览器与文件来源只能选一种。',
       browserNone: '不使用',
       sectionLogin: 'B 站账号',
       loggedIn: '已登录：{name}',
@@ -228,6 +239,7 @@ window.__ModuleLoader__.load({
       cookieInvalid: 'Cookie 无效或已过期',
       cookieEmpty: '请先粘贴 Cookie',
       logout: '退出登录',
+      logoutHint: '退出会断开外部文件或浏览器，不修改原件。对已导入的 Cookie，只移除 B 站条目。',
       loggingOut: '退出中…',
       loginSuccess: '登录成功',
       sectionEngine: '引擎状态',
@@ -389,7 +401,12 @@ window.__ModuleLoader__.load({
       opening: 'Opening…',
       openFailed: 'Could not open',
       settingsTitle: 'Settings',
-      settingsDesc: 'Settings are stored locally and apply immediately.',
+      settingsDesc: 'Save each setting separately. Changes take effect immediately.',
+      secretWindows: 'Windows DPAPI encrypts proxy credentials and sign-in cookies stored on this device.',
+      secretSession: 'Proxy credentials and sign-in cookies stay in memory only. Enter them again after the host restarts.',
+      secretNone: 'The plugin has no saved proxy credentials or sign-in cookies.',
+      secretLegacy: 'Older credentials are still stored in plaintext. Save settings to migrate them, or clear the credentials.',
+      forgetLogin: 'Clear saved sign-in',
       sectionSaveNetwork: 'Saving & network',
       saveDir: 'Save folder',
       saveDirHint: 'Absolute path. The Downloads list scans this folder.',
@@ -401,18 +418,24 @@ window.__ModuleLoader__.load({
       pickingFolder: 'Opening…',
       pickerUnavailable: 'Could not open the folder picker. Enter the path manually.',
       proxy: 'Proxy',
-      proxyHint: 'Leave empty to use the system proxy; affects yt-dlp and some downloads.',
-      proxyNone: 'Not set (using system proxy if present)',
+      proxyHint: 'Leave blank to keep the proxy or enter a full URL to replace it. Clearing removes credentials and restores the system proxy. Affects yt-dlp and some downloads only.',
+      proxyNone: 'No proxy configured',
+      proxyProtected: 'Proxy credentials hidden',
+      clearProxy: 'Clear proxy',
+      proxyFailed: 'Could not save the proxy. Check the URL and protocol (HTTP, HTTPS or SOCKS).',
       proxyOnline: 'Online',
       proxyOffline: 'Not reachable',
       proxySystem: 'System proxy',
       statusLoading: 'Loading…',
       sectionCookies: 'Cookies & sign-in',
-      cookieFile: 'Cookie file',
-      cookieFileHint: 'Netscape format; leave empty to not use a file.',
+      cookieSourceHint: 'Switching cookie sources replaces imported cookies and clears the Bilibili sign-in saved by the plugin.',
+      cookieFile: 'External cookie file path',
+      cookieFileHint: 'Netscape files are read-only. The plugin keeps no copy in its folder. Clear the path and save to disconnect.',
       cookieFilePlaceholder: 'C:/Users/you/cookies.txt',
+      importedCookies: 'Using imported Netscape cookies (contents hidden)',
+      clearImported: 'Clear all imported cookies',
       browserCookie: 'Read cookies from browser',
-      browserCookieHint: 'yt-dlp only; switching clears the cookie file above.',
+      browserCookieHint: 'For yt-dlp only. Choose either a browser or a file.',
       browserNone: 'Do not use',
       sectionLogin: 'Bilibili account',
       loggedIn: 'Signed in: {name}',
@@ -437,6 +460,7 @@ window.__ModuleLoader__.load({
       cookieInvalid: 'Cookie is invalid or expired',
       cookieEmpty: 'Paste a Cookie first',
       logout: 'Sign out',
+      logoutHint: 'Signing out disconnects the external file or browser without changing it. Only Bilibili entries are removed from imported cookies.',
       loggingOut: 'Signing out…',
       loginSuccess: 'Signed in',
       sectionEngine: 'Engines',
@@ -1158,6 +1182,7 @@ window.__ModuleLoader__.load({
 .vlens-setting-line { display:flex; align-items:center; gap:8px; min-width:0; }
 .vlens-setting-line .vlens-input { height:34px; font-size:12.5px; }
 .vlens-setting-hint { font-size:11.5px; color:var(--dsw-alias-label-secondary); margin:0; line-height:1.5; }
+.vlens-settings-card > .vlens-setting-hint, .vlens-settings-card > .vlens-login-row { margin-bottom:8px; }
 .vlens-setting-saved { font-size:11px; color:var(--vlens-success-text); display:inline-flex; align-items:center; gap:4px; }
 .vlens-dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex:none; background:var(--dsw-alias-state-idle-primary); }
 .vlens-dot.is-success { background:var(--dsw-alias-state-success-primary); }
@@ -1169,8 +1194,6 @@ window.__ModuleLoader__.load({
 .vlens-qr-box { display:flex; gap:14px; align-items:flex-start; padding:12px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-layer-2); margin-top:8px; }
 .vlens-qr-img { width:140px; height:140px; border-radius:8px; display:block; flex:none; background:var(--dsw-alias-bg-layer-1); padding:4px; }
 .vlens-qr-info { min-width:0; display:flex; flex-direction:column; gap:6px; }
-.vlens-textarea { width:100%; min-height:64px; border-radius:8px; border:1px solid var(--vlens-border); background:var(--dsw-alias-bg-layer-2); padding:8px 10px; font-size:12px; resize:vertical; outline:none; font-family:ui-monospace, Consolas, monospace; }
-.vlens-textarea:focus { border-color:var(--vlens-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--vlens-accent) 16%, transparent); }
 .vlens-engine-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:5px 0; min-width:0; flex-wrap:wrap; }
 .vlens-engine-name { font-weight:600; min-width:52px; }
 .vlens-engine-path { color:var(--dsw-alias-label-secondary); font:11px/1.5 ui-monospace, Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }
@@ -1178,7 +1201,6 @@ window.__ModuleLoader__.load({
 .vlens-settings-head { padding:16px 0; color:var(--vlens-primary-fill); }
 .vlens-settings-wrap .vlens-settings-card { padding:20px 22px; }
 .vlens-settings-wrap .vlens-settings-card-title { font-size:16px; margin-bottom:10px; }
-.vlens-settings-wrap .vlens-textarea { color:var(--vlens-ink); }
 .vlens-root .vlens-adv > summary, .vlens-root .vlens-inline-link { min-height:32px; font-size:13px; }
 .vlens-root .vlens-input-clear { width:32px; height:32px; right:3px; }
 @container activity (max-width:440px) {
@@ -1249,7 +1271,7 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion:reduce) {
   .vlens-root *, .vlens-root *::after { animation:none !important; transition:none !important; }
   .vlens-skel { animation:none; opacity:.75; }
-  .vlens-bar-fill, .vlens-btn, .vlens-chip, .vlens-thumb, .vlens-input, .vlens-textarea, .vlens-select { transition:none; }
+  .vlens-bar-fill, .vlens-btn, .vlens-chip, .vlens-thumb, .vlens-input, .vlens-select { transition:none; }
   .vlens-bar.is-indeterminate .vlens-bar-fill { animation:none; left:0; }
 }
 `
@@ -1468,9 +1490,24 @@ window.__ModuleLoader__.load({
         saveDirEditing: false, saveDirDraft: '', saveDirSaving: false, saveDirErr: '', saveDirSaved: false, saveDirPicking: false,
       }
     }
+    // 即使旧版宿主返回了完整地址，面板也只保留端点，绝不将它回填为待提交的代理。
+    function proxyEndpoint(value) {
+      if (!value) return ''
+      try {
+        var url = new URL(value)
+        return url.host && /^(?:https?|socks[45]h?):$/.test(url.protocol) ? url.protocol + '//' + url.host : ''
+      } catch { return '' }
+    }
+    function privateError(message, fallback) {
+      // 网络或校验错误可能包含用户输入，仅透传本地生成的宿主鉴权提示。
+      return message === t('loginRequired') || message === t('ownerRequired') ? message : t(fallback)
+    }
+    function remainingCookie(prev, submitted) {
+      return prev.cookieDraft === submitted.cookieDraft ? '' : prev.cookieDraft
+    }
     function mergeSettings(prev, settings, savedKey, submitted) {
-      var changes = { settings, settingsLoadErr: '' }
-      var fields = { downloadDir: 'dirDraft', proxy: 'proxyDraft', cookiesFile: 'cookieFileDraft', cookiesFromBrowser: 'browserDraft' }
+      var changes = { settings: { ...settings, proxy: proxyEndpoint(settings.proxy) }, settingsLoadErr: '' }
+      var fields = { downloadDir: 'dirDraft', cookiesFile: 'cookieFileDraft', cookiesFromBrowser: 'browserDraft' }
       for (var key in fields) {
         var draft = fields[key]
         // 只回填未改动的字段。保存时的快照与现在不同，说明用户又输入了内容。
@@ -1482,12 +1519,20 @@ window.__ModuleLoader__.load({
     }
     function createSettingsController(domain, reloadDirectory) {
       var { state: s, patch, tasks } = domain
-      var settingsBusy = Boolean(s.settingsSaving || s.saveDirPicking || s.saveDirSaving)
+      var settingsBusy = Boolean(s.settingsSaving || s.saveDirPicking || s.saveDirSaving || s.cookieSaving || s.loginSaving)
+      var changed = {
+        proxy: Boolean(s.proxyDraft.trim()),
+        cookiesFile: s.cookieFileDraft.trim() !== (s.settings?.cookiesFile || ''),
+        cookiesFromBrowser: s.browserDraft !== (s.settings?.cookiesFromBrowser || ''),
+      }
+      function writing() { return settingsBusy || tasks.busy('write') || tasks.busy('login') }
       function loadState() {
         patch({ statusErr: '' })
         tasks.run('state', getJson('/state'), function (r) {
-          if (r && r.ok) patch({ status: r, statusErr: '' })
-          else patch({ statusErr: (r && r.message) || t('stateLoadFailed') })
+          if (r && r.ok) {
+            var status = r.proxy ? { ...r, proxy: { ...r.proxy, url: proxyEndpoint(r.proxy.url) } } : r
+            patch({ status, statusErr: '' })
+          } else patch({ statusErr: (r && r.message) || t('stateLoadFailed') })
         }, function (message) { patch({ statusErr: message }) })
       }
       function applySettings(settings, savedKey) {
@@ -1504,13 +1549,13 @@ window.__ModuleLoader__.load({
       function resetView() {
         tasks.cancel('qr')
         patch({ qr: null, qrState: 'idle', settingsErr: '', settingsSaved: '', loginErr: '', loginNote: '',
-          saveDirEditing: false, saveDirErr: '', saveDirSaved: false })
+          proxyDraft: '', cookieDraft: '', saveDirEditing: false, saveDirErr: '', saveDirSaved: false })
       }
       function closeSaveDirEditor() {
         patch({ saveDirEditing: false, saveDirDraft: '', saveDirErr: '', saveDirPicking: false })
       }
       function pickSaveDir() {
-        if (settingsBusy || tasks.busy('write')) return
+        if (writing()) return
         tasks.cancel('saved')
         patch({ saveDirPicking: true, saveDirErr: '', saveDirSaved: false, saveDirEditing: false })
         function manual(message) {
@@ -1531,18 +1576,34 @@ window.__ModuleLoader__.load({
         persist('downloadDir', { downloadDir: dir }, true)
       }
       function saveHistoryDir() {
-        if (!settingsBusy && !tasks.busy('write')) persistDirectory(s.saveDirDraft)
+        if (!writing()) persistDirectory(s.saveDirDraft)
       }
       function saveSetting(key, patchObj) {
-        if (!settingsBusy && !tasks.busy('write')) persist(key, patchObj, false)
+        if (!writing()) persist(key, patchObj, false)
+      }
+      function applyProxy() {
+        if (changed.proxy) saveSetting('proxy', { proxy: s.proxyDraft.trim() })
+      }
+      function clearProxy() { saveSetting('proxy', { proxy: '' }) }
+      function applyCookieFile() {
+        if (changed.cookiesFile) saveSetting('cookiesFile', { cookiesFile: s.cookieFileDraft.trim() })
+      }
+      function clearImportedCookies() {
+        if (s.settings?.hasImportedCookies) saveSetting('cookiesFile', { cookiesFile: '' })
       }
       function applyBrowser() {
-        saveSetting('cookiesFromBrowser', { browser: String(s.browserDraft || '') })
+        if (changed.cookiesFromBrowser) saveSetting('cookiesFromBrowser', { browser: s.browserDraft })
       }
       function persist(key, data, inline) {
+        var changesSource = key === 'cookiesFile' || key === 'cookiesFromBrowser'
+        if (changesSource) {
+          tasks.cancel('qr')
+          patch({ qr: null, qrState: 'idle', qrMsg: '', loginErr: '', loginNote: '' })
+        }
         patch(inline ? { saveDirSaving: true, saveDirPicking: false, saveDirErr: '', saveDirSaved: false }
           : { settingsSaving: key, settingsErr: '', settingsSaved: '' })
         function failed(message) {
+          if (key === 'proxy') message = privateError(message, 'proxyFailed')
           patch(inline ? { saveDirSaving: false, saveDirEditing: true, saveDirDraft: data.downloadDir, saveDirErr: message }
             : { settingsSaving: '', settingsSaved: '', settingsErr: message })
         }
@@ -1554,8 +1615,14 @@ window.__ModuleLoader__.load({
             tasks.after('saved', 4000, function () { patch({ saveDirSaved: false }) })
           } else {
             patch(function (prev) {
-              var changed = key === 'cookiesFromBrowser' && prev.browserDraft !== s.browserDraft
-              return { settingsSaving: '', settingsSaved: changed ? '' : key, settingsErr: '' }
+              var result = { settingsSaving: '', settingsSaved: key, settingsErr: '' }
+              if (key === 'proxy') {
+                if (prev.proxyDraft === s.proxyDraft) result.proxyDraft = ''
+                else result.settingsSaved = ''
+              }
+              if (changesSource) result.cookieDraft = remainingCookie(prev, s)
+              if (key === 'cookiesFromBrowser' && prev.browserDraft !== s.browserDraft) result.settingsSaved = ''
+              return result
             })
           }
           var savedKey = inline ? undefined : key
@@ -1564,14 +1631,21 @@ window.__ModuleLoader__.load({
           if (key === 'downloadDir') reloadDirectory()
         }, function (message) { failed(t('saveFailed') + '：' + message) })
       }
-      var login = createLoginController(domain, function () { loadState(); loadSettings() })
-      return { state: s, patch, settingsBusy, loadState, loadSettings, saveSetting, applyBrowser,
+      var login = createLoginController(domain, writing, function () { loadState(); loadSettings() })
+      return { state: s, patch, settingsBusy, changed, loadState, loadSettings, saveSetting, applyProxy, clearProxy, applyCookieFile, clearImportedCookies, applyBrowser,
         pickSaveDir, saveHistoryDir, closeSaveDirEditor, resetView, ...login }
     }
 
-    function createLoginController({ state: s, patch, tasks }, refresh) {
+    function createLoginController({ state: s, patch, tasks }, writing, refresh) {
+      function complete(note, qrState) {
+        patch(function (prev) {
+          return { cookieSaving: false, cookieDraft: remainingCookie(prev, s), loginSaving: '', loginErr: '', loginNote: note,
+            qr: null, qrState, qrMsg: '' }
+        })
+        refresh()
+      }
       function startQr() {
-        if (tasks.busy('login')) return
+        if (writing()) return
         patch({ qr: null, qrState: 'starting', qrMsg: '', loginErr: '', loginNote: '' })
         function stop(state, message) { patch({ qr: null, qrState: state, qrMsg: message }) }
         tasks.run('qr', post('/qr/start', {}), function (r) {
@@ -1585,10 +1659,8 @@ window.__ModuleLoader__.load({
             tasks.run('qr', post('/qr/poll', { key: r.key }), function (result) {
               if (!result || !result.ok || result.state === 'unknown') { stop('error', (result && result.message) || t('qrFailed')); return }
               failures = 0
-              if (result.state === 'ok') {
-                patch({ qr: null, qrState: 'ok', qrMsg: '', loginNote: t('qrOk'), loginErr: '' })
-                refresh()
-              } else if (result.state === 'expired') stop('expired', t('qrExpired'))
+              if (result.state === 'ok') complete(t('qrOk'), 'ok')
+              else if (result.state === 'expired') stop('expired', t('qrExpired'))
               else {
                 if (result.state === 'scanned') patch({ qrState: 'scanned' })
                 next()
@@ -1601,27 +1673,24 @@ window.__ModuleLoader__.load({
         }, function (message) { stop('error', t('qrFailed') + '：' + message) })
       }
       function logoutBili() {
-        if (tasks.busy('login')) return
+        if (writing()) return
         tasks.cancel('qr')
         patch({ loginSaving: 'logout', loginErr: '', loginNote: '', qr: null, qrState: 'idle' })
         tasks.run('login', post('/logout', {}), function (r) {
-          if (r && r.ok) { patch({ loginSaving: '', loginNote: '', loginErr: '' }); refresh() }
+          if (r && r.ok) complete('', 'idle')
           else patch({ loginSaving: '', loginErr: (r && r.message) || t('loginFailed') })
         }, function (message) { patch({ loginSaving: '', loginErr: t('loginFailed') + '：' + message }) })
       }
       function saveBiliCookie() {
-        if (tasks.busy('login')) return
+        if (writing()) return
         var raw = String(s.cookieDraft || '').trim()
         if (!raw) { patch({ loginErr: t('cookieEmpty'), loginNote: '' }); return }
         tasks.cancel('qr')
         patch({ cookieSaving: true, loginErr: '', loginNote: '', qr: null, qrState: 'idle' })
         tasks.run('login', post('/login', { cookie: raw }), function (r) {
-          if (r && r.ok && r.login && r.login.login) {
-            patch(function (prev) { return { cookieSaving: false, cookieDraft: prev.cookieDraft === s.cookieDraft ? '' : prev.cookieDraft,
-              loginErr: '', loginNote: t('loginSuccess') } })
-            refresh()
-          } else patch({ cookieSaving: false, loginErr: t('cookieInvalid'), loginNote: '' })
-        }, function (message) { patch({ cookieSaving: false, loginErr: t('loginFailed') + '：' + message }) })
+          if (r && r.ok && r.login && r.login.login) complete(t('loginSuccess'), 'idle')
+          else patch({ cookieSaving: false, loginErr: privateError(r && r.message, 'cookieInvalid'), loginNote: '' })
+        }, function () { patch({ cookieSaving: false, loginErr: t('loginFailed') }) })
       }
       return { startQr, logoutBili, saveBiliCookie }
     }
@@ -1741,6 +1810,9 @@ window.__ModuleLoader__.load({
     // ===================================================================
     function renderSettings(settings, signature, viewButton) {
       var { state: s, patch, settingsBusy, saveSetting, applyBrowser, loadState, loadSettings, startQr, logoutBili, saveBiliCookie } = settings
+      var cfg = s.settings || {}
+      var storageHint = cfg.needsMigration ? t('secretLegacy') : cfg.secretStorage === 'windows' ? t('secretWindows') : cfg.secretStorage === 'session' ? t('secretSession')
+        : cfg.secretStorage === 'none' ? t('secretNone') : ''
       var stt = s.status || {}
       var logged = Boolean(stt.login && stt.login.login)
       var loginTxt = t('loginLoading')
@@ -1748,12 +1820,16 @@ window.__ModuleLoader__.load({
       else if (s.status) loginTxt = logged ? t('loggedIn', { name: (stt.login && stt.login.uname) || '' }) : t('loggedOut')
       var proxyTxt = s.statusErr ? t('stateLoadFailed') : t('statusLoading')
       var proxyTone = 'idle'
-      if (!s.statusErr && s.status) {
-        if (stt.proxy && stt.proxy.url) {
-          proxyTxt = (stt.proxy.source === 'system' ? t('proxySystem') + ' · ' : '') + stt.proxy.url + ' · ' + (stt.proxy.alive ? t('proxyOnline') : t('proxyOffline'))
-          proxyTone = stt.proxy.alive ? 'success' : 'warn'
-        } else proxyTxt = t('proxyNone')
-      }
+      var proxy = stt.proxy || {}
+      var endpoint = cfg.proxy || (proxy.source === 'system' ? proxy.url : '')
+      if (endpoint) {
+        if (!s.statusErr && endpoint === proxy.url) {
+          proxyTxt = proxy.alive ? t('proxyOnline') : t('proxyOffline')
+          proxyTone = proxy.alive ? 'success' : 'warn'
+        }
+        proxyTxt = (cfg.proxy ? '' : t('proxySystem') + ' · ') + endpoint + ' · ' + proxyTxt
+      } else if (!s.statusErr && s.status) proxyTxt = t('proxyNone')
+      if (cfg.proxyProtected) proxyTxt += ' · ' + t('proxyProtected')
       var errField = ''
       if (s.settingsErr) {
         if (/保存目录|downloadDir|save folder/i.test(s.settingsErr)) errField = 'downloadDir'
@@ -1764,7 +1840,7 @@ window.__ModuleLoader__.load({
       function saveBtn(key, onClick, idleLabel, busyLabel) {
         var busy = s.settingsSaving === key
         return h('button', {
-          type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, onClick: onClick,
+          type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy || settings.changed[key] === false, onClick: onClick,
         }, busy
           ? h('span', { className: 'vlens-inline-loading' }, h('span', { className: 'vlens-spinner' }), h('span', null, busyLabel || t('saving')))
           : idleLabel || t('save'))
@@ -1800,12 +1876,13 @@ window.__ModuleLoader__.load({
           h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-proxy' }, t('proxy')),
           h('div', { className: 'vlens-setting-control' },
             h('div', { className: 'vlens-setting-line' },
-              h('input', { id: 'vlens-proxy', className: 'vlens-input', value: s.proxyDraft, placeholder: 'http://127.0.0.1:7897', spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'proxy' ? 'true' : 'false', 'aria-describedby': 'vlens-proxy-hint', onChange: function (e) { patch({ proxyDraft: e.target.value, settingsSaved: '' }) } }),
-              saveBtn('proxy', function () { saveSetting('proxy', { proxy: String(s.proxyDraft || '').trim() }) }, t('apply'), t('applying')),
+              h('input', { id: 'vlens-proxy', type: 'password', className: 'vlens-input', value: s.proxyDraft, placeholder: 'http://127.0.0.1:7897', spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'proxy' ? 'true' : 'false', 'aria-describedby': 'vlens-proxy-hint', onChange: function (e) { patch({ proxyDraft: e.target.value, settingsSaved: '' }) } }),
+              saveBtn('proxy', settings.applyProxy, t('apply'), t('applying')),
             ),
             h('div', { className: 'vlens-hint-inline', style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
               h('span', { className: 'vlens-dot is-' + proxyTone, 'aria-hidden': 'true' }),
-              h('span', null, proxyTxt),
+              h('span', { role: 'status', style: { overflowWrap: 'anywhere' } }, proxyTxt),
+              cfg.proxy || cfg.proxyProtected ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', disabled: settingsBusy, onClick: settings.clearProxy }, t('clearProxy')) : null,
             ),
             h('p', { className: 'vlens-setting-hint', id: 'vlens-proxy-hint' }, t('proxyHint')),
             savedMarkLoose('proxy'),
@@ -1829,18 +1906,23 @@ window.__ModuleLoader__.load({
               h('span', null, qrStatus),
             ),
             showImg ? h('p', { className: 'vlens-setting-hint', style: { margin: 0 } }, t('qrHint')) : null,
-            (s.qrState === 'expired' || s.qrState === 'error') ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: startQr }, icon('refresh', 13), h('span', null, t('qrRegenerate'))) : null,
+            (s.qrState === 'expired' || s.qrState === 'error') ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, onClick: startQr }, icon('refresh', 13), h('span', null, t('qrRegenerate'))) : null,
           ),
         )
       }
       var loginCard = h('section', { className: 'vlens-card vlens-settings-card' },
         h('h2', { className: 'vlens-settings-card-title' }, t('sectionCookies')),
+        h('p', { className: 'vlens-setting-hint', id: 'vlens-source-hint' }, t('cookieSourceHint')),
+        cfg.hasImportedCookies ? h('div', { className: 'vlens-login-row' },
+          h('span', { className: 'vlens-hint-inline', role: 'status' }, t('importedCookies')),
+          h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', disabled: settingsBusy, onClick: settings.clearImportedCookies }, t('clearImported')),
+        ) : null,
         h('div', { className: 'vlens-setting-row' },
           h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-cookiefile' }, t('cookieFile')),
           h('div', { className: 'vlens-setting-control' },
             h('div', { className: 'vlens-setting-line' },
-              h('input', { id: 'vlens-cookiefile', className: 'vlens-input', value: s.cookieFileDraft, placeholder: t('cookieFilePlaceholder'), spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'cookiesFile' ? 'true' : 'false', 'aria-describedby': 'vlens-cookiefile-hint', onChange: function (e) { patch({ cookieFileDraft: e.target.value, settingsSaved: '' }) } }),
-              saveBtn('cookiesFile', function () { saveSetting('cookiesFile', { cookiesFile: String(s.cookieFileDraft || '').trim() }) }),
+              h('input', { id: 'vlens-cookiefile', className: 'vlens-input', value: s.cookieFileDraft, placeholder: t('cookieFilePlaceholder'), spellCheck: false, autoComplete: 'off', 'aria-invalid': errField === 'cookiesFile' ? 'true' : 'false', 'aria-describedby': 'vlens-cookiefile-hint vlens-source-hint', onChange: function (e) { patch({ cookieFileDraft: e.target.value, settingsSaved: '' }) } }),
+              saveBtn('cookiesFile', settings.applyCookieFile),
             ),
             h('p', { className: 'vlens-setting-hint', id: 'vlens-cookiefile-hint' }, t('cookieFileHint')),
             savedMarkLoose('cookiesFile'),
@@ -1850,7 +1932,7 @@ window.__ModuleLoader__.load({
           h('label', { className: 'vlens-setting-label', htmlFor: 'vlens-browser' }, t('browserCookie')),
           h('div', { className: 'vlens-setting-control' },
             h('div', { className: 'vlens-setting-line' },
-              h('select', { id: 'vlens-browser', className: 'vlens-select', style: { flex: 1, height: 34 }, value: s.browserDraft, 'aria-describedby': 'vlens-browser-hint', onChange: function (e) { patch({ browserDraft: e.target.value, settingsSaved: '' }) } },
+              h('select', { id: 'vlens-browser', className: 'vlens-select', style: { flex: 1, height: 34 }, value: s.browserDraft, 'aria-describedby': 'vlens-browser-hint vlens-source-hint', onChange: function (e) { patch({ browserDraft: e.target.value, settingsSaved: '' }) } },
                 brOptions.map(function (o, i) { return h('option', { key: 'br' + i, value: o[0] }, o[1]) })),
               saveBtn('cookiesFromBrowser', applyBrowser, t('apply'), t('applying')),
             ),
@@ -1864,19 +1946,20 @@ window.__ModuleLoader__.load({
             h('div', { className: 'vlens-login-row' },
               h('span', { className: 'vlens-dot is-' + (logged ? 'success' : 'idle'), 'aria-hidden': 'true' }),
               h('span', { className: 'vlens-hint-inline' }, loginTxt),
-              logged
-                ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving || s.loginSaving === 'logout', onClick: logoutBili }, s.loginSaving === 'logout' ? t('loggingOut') : t('logout'))
-                : h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving || qrBusy, onClick: startQr }, qrBusy ? t('qrStarting') : qrBtnLabel),
+              logged || cfg.hasSavedLogin
+                ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, 'aria-describedby': 'vlens-logout-hint', onClick: logoutBili }, s.loginSaving === 'logout' ? t('loggingOut') : t(logged ? 'logout' : 'forgetLogin')) : null,
+              !logged ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy || qrBusy, onClick: startQr }, qrBusy ? t('qrStarting') : qrBtnLabel) : null,
             ),
+            logged || cfg.hasSavedLogin ? h('p', { className: 'vlens-setting-hint', id: 'vlens-logout-hint' }, t('logoutHint')) : null,
             loginNote ? h('div', { className: 'vlens-login-note', role: 'status' }, loginNote) : null,
             s.loginErr ? h('div', { className: 'vlens-alert', role: 'alert' }, h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)), h('div', { className: 'vlens-alert-body' }, h('div', { className: 'vlens-alert-msg' }, s.loginErr))) : null,
             qrBox,
             h('div', { style: { marginTop: '10px' } },
               h('label', { className: 'vlens-field-label', htmlFor: 'vlens-cookie' }, t('pasteCookie')),
               qrActive || qrBusy ? h('p', { className: 'vlens-setting-hint' }, t('qrSwitch')) : null,
-              h('textarea', { id: 'vlens-cookie', className: 'vlens-textarea', value: s.cookieDraft, placeholder: t('pasteCookiePlaceholder'), spellCheck: false, onChange: function (e) { patch({ cookieDraft: e.target.value }) } }),
-              h('div', { style: { marginTop: '6px' } },
-                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: s.cookieSaving || Boolean(s.loginSaving), onClick: saveBiliCookie }, s.cookieSaving ? t('cookieSaving') : t('saveCookie')),
+              h('div', { className: 'vlens-setting-line' },
+                h('input', { id: 'vlens-cookie', type: 'password', className: 'vlens-input', value: s.cookieDraft, placeholder: t('pasteCookiePlaceholder'), spellCheck: false, autoComplete: 'off', onChange: function (e) { patch({ cookieDraft: e.target.value }) } }),
+                h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: settingsBusy, onClick: saveBiliCookie }, s.cookieSaving ? t('cookieSaving') : t('saveCookie')),
               ),
             ),
             h('p', { className: 'vlens-setting-hint', style: { marginTop: '6px' } }, t('engineNote')),
@@ -1908,7 +1991,9 @@ window.__ModuleLoader__.load({
               ),
             ),
       )
-      var top = [h('div', { key: 'title' }, h('h2', { className: 'vlens-settings-title' }, t('settingsTitle')), h('p', { className: 'vlens-settings-desc' }, t('settingsDesc')))]
+      var top = [h('div', { key: 'title' }, h('h2', { className: 'vlens-settings-title' }, t('settingsTitle')),
+        h('p', { className: 'vlens-settings-desc' }, t('settingsDesc')),
+        storageHint ? h('p', { className: 'vlens-settings-desc', role: 'status' }, storageHint) : null)]
       if (s.settingsErr) {
         top.push(h('div', { key: 'err', className: 'vlens-alert', role: 'alert' },
           h('span', { className: 'vlens-alert-icon' }, icon('alert', 15)),
