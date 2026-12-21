@@ -15,7 +15,7 @@ test('Windows credential helper finishes without waiting for EOF on the parent p
   try {
     cp.spawn = (...args) => {
       const child = original(...args)
-      // Simulate the still-open input handle observed on Windows with Node 22.
+      // Keep the input handle open even after the complete message is written.
       child.stdin.end = data => {
         ++writes
         child.stdin.write(data)
