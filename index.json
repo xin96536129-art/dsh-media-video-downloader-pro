@@ -1,15 +1,15 @@
 {
   "format": 1,
   "title": {
-    "en": "Video Downloader Pro · Publisher index",
-    "zh": "视频下载器pro · 作者索引"
+    "en": "DSH-Video-downloader-lens-pro · Publisher index",
+    "zh": "DSH-Video-downloader-lens-pro · 作者索引"
   },
   "plugins": [
     {
       "name": "dsh-media-video-downloader-pro",
       "title": {
-        "en": "Video Downloader Pro",
-        "zh": "视频下载器pro"
+        "en": "DSH-Video-downloader-lens-pro",
+        "zh": "DSH-Video-downloader-lens-pro"
       },
       "description": {
         "en": "Download Bilibili, Douyin and Xiaohongshu videos at your chosen quality, pick individual photos and covers, or save a Bilibili lecture as an MP3. Ask AI in DSH to walk you through a tutorial using timestamped frames. Other sites via yt-dlp. The panel requires DSH owner sign-in.",
@@ -22,6 +22,12 @@
         "keywords": ["视频下载", "视频理解", "图集下载", "视频抽帧", "音频提取", "B站", "哔哩哔哩", "抖音", "小红书", "bilibili", "douyin", "xiaohongshu", "mp3", "yt-dlp", "video_lens"]
       },
       "versions": [
+        {
+          "version": "2.3.0",
+          "publishTimestamp": 1798603429,
+          "source": { "type": "npm", "registry": "https://registry.npmjs.org/" },
+          "engines": { "dsh": ">=0.3.0-rc.2" }
+        },
         {
           "version": "2.1.2",
           "publishTimestamp": 1797863186,
