@@ -23,6 +23,12 @@
       },
       "versions": [
         {
+          "version": "2.3.1",
+          "publishTimestamp": 1798650995,
+          "source": { "type": "npm", "registry": "https://registry.npmjs.org/" },
+          "engines": { "dsh": ">=0.3.0-rc.2" }
+        },
+        {
           "version": "2.3.0",
           "publishTimestamp": 1798603429,
           "source": { "type": "npm", "registry": "https://registry.npmjs.org/" },
