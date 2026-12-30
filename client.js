@@ -1,7 +1,7 @@
 /**
  * dsh-media-video-downloader-pro —— 浏览器半侧（手写 __ModuleLoader__ bundle，无构建步骤）
  *
- * 面板只做下载（理解由会话里的 video_lens 工具负责）。
+ * 面板负责下载和用户授权，理解由会话里的 video_observe 工具负责。
  * UI：「砂岩庭院」——待机时聚焦链接，选片时收起画幅；以面板实际宽度排版。
  * 同一份选流结果驱动预览、摘要和提交。控件服从宿主主题；插画随包离线提供。
  *
@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
 
     var T = {
       title: '视频下载',
-      productName: '视频下载器pro',
+      productName: 'DSH-Video-downloader-lens-pro',
       mediaTypes: '视频 · 图集 · 音频',
       subtitle: '哔哩哔哩、抖音、小红书、YouTube 等',
       preview: '预览封面', closePreview: '关闭预览',
@@ -165,11 +165,43 @@ window.__ModuleLoader__.load({
       itemMerging: '合并中…',
       itemError: '失败',
       history: '已下载',
-      historyCount: '共 {n} 个',
+      historyCount: '已加载 {n} 项',
       showMoreHistory: '显示更多（剩余 {n}）',
       historyEmptyTitle: '还没有下载文件',
       historyEmptyDesc: '下载完成后会出现在这里。',
       historyLoadFailed: '已下载列表加载失败',
+      olderEntries: '加载更早的记录',
+      findOrigin: '来源推断',
+      legacyName: '旧文件名或作品 ID（如 [19 位抖音 ID]）',
+      makeCandidate: '生成候选',
+      candidateHint: '根据记录推断·待核对',
+      manualHint: '请输入旧文件名或作品 ID，生成候选链接。',
+      savedOrigin: '已保存来源',
+      probeCandidate: '确认解析并选档',
+      missingFile: '文件缺失',
+      copyOrigin: '复制链接',
+      copiedOrigin: '已复制',
+      copyManually: '请手动选择并复制上面的链接。',
+      fillOrigin: '填入解析栏',
+      recoverFile: '确认重新获取',
+      recoverHint: '将从来源重新下载到当前下载目录，内容可能有变化。',
+      linkFile: '重新关联',
+      linkPath: '当前下载目录内的文件路径',
+      checkFile: '校验并关联',
+      linkedFile: '文件校验通过，已重新关联。',
+      localDownloads: '本机下载', downloadRecords: '下载记录', noRecords: '暂无下载记录', restore: '恢复',
+      retained: '查看旧版单独保留的来源', backToRecords: '返回下载记录', retainedHint: '这里只显示旧版删除下载记录时保留的来源，不会恢复已删除的记录。',
+      titleSearch: '按标题搜索', titleKeywords: '输入标题或 #标签', useTitle: '用标题搜索',
+      searchHint: '点击后在新窗口搜索，只提交输入的关键词。浏览器可能使用该站登录状态。核对后将作品链接复制到解析栏。',
+      invalidKeywords: '请输入标题或 #标签，可保留常用标点。请勿填写路径、链接或登录信息。',
+      searchDouyin: '在抖音搜索', searchBili: '在 B 站搜索',
+      removeMenu: '删除', removeTitle: '选择要删除的内容', confirmRemove: '确认删除',
+      removeRecords: '删除下载记录和来源记录', removeFile: '删除本机文件',
+      recordsImpact: '清除下载历史及已保存的来源，无法撤销。', fileImpact: '将文件移到回收站。',
+      recordsRemoved: '下载记录和来源记录已删除', fileRemoved: '文件已移到回收站', bothRemoved: '文件已移到回收站，相关记录已删除',
+      noRecord: '没有对应的下载记录', invalidRow: '记录不可用，请刷新列表。', unsafeRow: '无法安全核实此项，已禁用删除。',
+      checkRemoval: '请关闭弹窗，核对刷新后的文件和记录。',
+      recoveryError: '操作失败，请重试。',
       today: '今天',
       yesterday: '昨天',
       earlier: '更早',
@@ -181,6 +213,8 @@ window.__ModuleLoader__.load({
       openFailed: '打开失败',
       settingsTitle: '设置',
       settingsDesc: '每项设置单独保存，保存后立即生效。',
+      reviewTitle: '自动理解与暂存',
+      reviewHint: '在 DSH 会话权限中切换自动审查（Auto），无需在插件里另行开启。DSH 逐次审查，插件不重复询问。原件与索引在本机暂存最长 24 小时，所选内容可能发送给当前模型并保留在历史中。',
       secretWindows: '代理凭据和登录 Cookie 由 Windows DPAPI 加密保存在本机。',
       secretSession: '代理凭据和登录 Cookie 仅保存在内存中，重启宿主后需重新输入。',
       secretNone: '插件尚未保存代理凭据或登录 Cookie。',
@@ -250,13 +284,13 @@ window.__ModuleLoader__.load({
       engineNote: '抖音 / 小红书无需登录（原生解析）；B 站高清需要登录。',
       stateLoadFailed: '状态加载失败',
       loginRequired: 'DSH 登录已失效，请重新登录后刷新面板。',
-      ownerRequired: '请使用所有者身份从 DSH 原页面打开面板。',
+      ownerRequired: 'DSH 拒绝了这次请求（403）。请从所有者会话重新打开面板；若仍失败，请重新登录 DSH。',
       settingsLoadFailed: '设置加载失败',
     }
 
     var T_EN = {
       title: 'Video Download',
-      productName: 'Video Downloader Pro',
+      productName: 'DSH-Video-downloader-lens-pro',
       mediaTypes: 'Video · Images · Audio',
       subtitle: 'Bilibili, Douyin, Xiaohongshu, YouTube and more',
       preview: 'Preview cover', closePreview: 'Close preview',
@@ -386,11 +420,43 @@ window.__ModuleLoader__.load({
       itemMerging: 'Muxing…',
       itemError: 'Failed',
       history: 'Downloads',
-      historyCount: '{n} files',
+      historyCount: '{n} entries loaded',
       showMoreHistory: 'Show more ({n} left)',
       historyEmptyTitle: 'No downloaded files yet',
       historyEmptyDesc: 'Finished downloads will appear here.',
       historyLoadFailed: 'Could not load downloads',
+      olderEntries: 'Load older entries',
+      findOrigin: 'Infer source',
+      legacyName: 'Old filename or post ID (e.g. [19-digit Douyin ID])',
+      makeCandidate: 'Suggest link',
+      candidateHint: 'Inferred from record · Verify before use',
+      manualHint: 'Enter an old filename or post ID to suggest a link.',
+      savedOrigin: 'Saved source',
+      probeCandidate: 'Confirm and check formats',
+      missingFile: 'File missing',
+      copyOrigin: 'Copy link',
+      copiedOrigin: 'Copied',
+      copyManually: 'Select and copy the link above manually.',
+      fillOrigin: 'Use in parser',
+      recoverFile: 'Confirm re-download',
+      recoverHint: 'Downloads to the current download folder. The source may have changed.',
+      linkFile: 'Relink',
+      linkPath: 'File path within the current download folder',
+      checkFile: 'Verify and relink',
+      linkedFile: 'File verified and relinked.',
+      localDownloads: 'Local downloads', downloadRecords: 'Download records', noRecords: 'No download records yet', restore: 'Restore',
+      retained: 'View sources retained in older versions', backToRecords: 'Back to download records', retainedHint: 'Only previously retained sources are shown. Removed download records stay removed.',
+      titleSearch: 'Search by title', titleKeywords: 'Enter title or #hashtags', useTitle: 'Search using title',
+      searchHint: 'Click to search in a new window with just these keywords. Your browser may use an existing sign-in. Verify the result and paste its link into the parser.',
+      invalidKeywords: 'Use title text, #hashtags and common punctuation. Do not enter paths, links or credentials.',
+      searchDouyin: 'Search Douyin', searchBili: 'Search Bilibili',
+      removeMenu: 'Delete', removeTitle: 'Choose what to delete', confirmRemove: 'Confirm deletion',
+      removeRecords: 'Delete download and source records', removeFile: 'Delete local file',
+      recordsImpact: 'Permanently remove the download history and saved source.', fileImpact: 'Move the file to the Recycle Bin.',
+      recordsRemoved: 'Download and source records deleted', fileRemoved: 'File moved to the Recycle Bin', bothRemoved: 'File moved to the Recycle Bin and records deleted',
+      noRecord: 'No associated download record', invalidRow: 'Record unavailable. Refresh the list.', unsafeRow: 'Cannot verify this item safely. Deletion disabled.',
+      checkRemoval: 'Close this dialog and check the refreshed files and records.',
+      recoveryError: 'Action failed. Try again.',
       today: 'Today',
       yesterday: 'Yesterday',
       earlier: 'Earlier',
@@ -402,6 +468,8 @@ window.__ModuleLoader__.load({
       openFailed: 'Could not open',
       settingsTitle: 'Settings',
       settingsDesc: 'Save each setting separately. Changes take effect immediately.',
+      reviewTitle: 'Automatic analysis and storage',
+      reviewHint: 'Select Auto in DSH session permissions. DSH reviews each call without a second plugin prompt. Originals and indexes stay on disk for up to 24 hours. Selected evidence may be sent to the current model and retained in chat history.',
       secretWindows: 'Windows DPAPI encrypts proxy credentials and sign-in cookies stored on this device.',
       secretSession: 'Proxy credentials and sign-in cookies stay in memory only. Enter them again after the host restarts.',
       secretNone: 'The plugin has no saved proxy credentials or sign-in cookies.',
@@ -471,7 +539,7 @@ window.__ModuleLoader__.load({
       engineNote: 'Douyin / Xiaohongshu need no login (native). Bilibili HD needs sign-in.',
       stateLoadFailed: 'Could not load status',
       loginRequired: 'Sign in to DSH again, then reload this panel.',
-      ownerRequired: 'Open this panel from DSH as the owner.',
+      ownerRequired: 'DSH denied this request (403). Reopen the panel as the owner. If it still fails, sign in to DSH again.',
       settingsLoadFailed: 'Could not load settings',
     }
 
@@ -805,13 +873,9 @@ window.__ModuleLoader__.load({
         pick.coverIds = coverIds
         summary.push(t('selectedCover') + (coverIds.length > 1 ? ' ' + coverIds.length : ''))
       }
-      var imageIds = []
       var wantedImages = p.imageIds || []
-      for (var ii = 0; ii < wantedImages.length; ii++) {
-        for (var ij = 0; ij < images.length; ij++) {
-          if (images[ij].id === wantedImages[ii]) { imageIds.push(wantedImages[ii]); break }
-        }
-      }
+      var available = new Set(wantedImages.length ? images.map(im => im.id) : [])
+      var imageIds = wantedImages.filter(id => available.has(id))
       if (imageIds.length) {
         pick.imageIds = imageIds
         summary.push(t('selectedImages', { n: imageIds.length }))
@@ -1158,6 +1222,31 @@ window.__ModuleLoader__.load({
 .vlens-inline-error { font-size:11.5px; line-height:1.45; margin:0 0 8px; display:flex; gap:6px; align-items:flex-start; overflow-wrap:anywhere; }
 .vlens-history-list { display:flex; flex-direction:column; margin:0 -4px; padding:0 4px; }
 .vlens-history-more { margin-top:6px; }
+.vlens-recovery { display:flex; flex-direction:column; gap:8px; margin:2px 0 10px; padding:10px; border-radius:10px; background:var(--vlens-hover); font-size:12px; overflow-wrap:anywhere; }
+.vlens-recovery .vlens-input { width:100%; min-width:0; }
+.vlens-recovery-url { user-select:text; direction:ltr; }
+.vlens-recovery-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.vlens-recovery-actions .vlens-btn { min-height:34px; max-width:100%; white-space:normal; }
+.vlens-missing { color:var(--vlens-warn-text); font-size:12px; overflow-wrap:anywhere; }
+.vlens-origin-toggle { max-width:100%; white-space:normal; line-height:1.4; }
+.vlens-history-views, .vlens-file-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.vlens-history-views .vlens-btn { flex:1; white-space:normal; line-height:1.3; }
+.vlens-history-views [aria-pressed=true] { background:var(--vlens-hover); color:var(--vlens-link); border-color:currentColor; }
+.vlens-file-actions { justify-content:flex-end; }
+.vlens-file-actions .vlens-btn { padding-inline:7px; }
+.vlens-remove-dialog { box-sizing:border-box; width:min(440px,94vw); max-height:90dvh; overflow:auto; margin:auto; padding:20px; color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-layer-1); border:1px solid var(--vlens-border); border-radius:16px; font-size:14px; }
+.vlens-remove-dialog::backdrop { background:color-mix(in srgb,black 42%,transparent); }
+.vlens-remove-dialog h2 { margin:0; font-size:16px; }
+.vlens-remove-path { overflow-wrap:anywhere; user-select:text; unicode-bidi:plaintext; }
+.vlens-remove-choice { display:flex; gap:10px; align-items:flex-start; padding:10px 4px; border-top:1px solid var(--vlens-border); cursor:pointer; }
+.vlens-remove-choice small { display:block; margin-top:3px; color:var(--dsw-alias-label-secondary); font-size:12px; }
+.vlens-remove-choice:has(:disabled) { color:var(--dsw-alias-label-secondary); cursor:default; }
+.vlens-remove-dialog .vlens-file-actions { margin-top:12px; gap:10px; }
+.vlens-remove-dialog .vlens-btn:last-child:not(:disabled) { color:var(--vlens-error); border-color:currentColor; }
+@container activity (max-width: 480px) {
+  .vlens-file-row { flex-wrap:wrap; }
+  .vlens-file-row > .vlens-file-actions { flex-basis:100%; }
+}
 .vlens-history-group { font-size:11px; color:var(--dsw-alias-label-secondary); font-weight:600; margin:8px 0 2px; }
 .vlens-history-group:first-child { margin-top:0; }
 .vlens-file-row { display:flex; align-items:center; gap:13px; padding:10px 6px; border-radius:10px; min-width:0; }
@@ -1333,8 +1422,10 @@ window.__ModuleLoader__.load({
           callback()
         }, ms)
       }
-      function dispose() { slots.forEach(function (_, key) { cancel(key) }) }
-      return { run, after, cancel, dispose, busy: function (key) { return slots.has(key) } }
+      // Live request cursors belong to this mount, not to an old render's callbacks.
+      function dispose() { slots.forEach(function (_, key) { cancel(key) }); scope.live = {} }
+      var scope = { run, after, cancel, dispose, live: {}, busy: function (key) { return slots.has(key) } }
+      return scope
     }
 
     function bindDomain(state, set, tasks) {
@@ -1358,25 +1449,120 @@ window.__ModuleLoader__.load({
     function historyState() {
       return {
         history: [], historyLoaded: false, historyLoading: false, historyErr: '', historyShown: 60,
-        historyFilter: '', openActions: new Map(),
+        historyFilter: '', openActions: new Map(), historyOffset: 0, historyMore: false, historyDir: '',
+        recovery: {}, recoveryNote: '', historyView: 'local', historyWarning: '', removal: null, hasRetained: false,
       }
     }
-    function createHistoryController({ state, patch, tasks }) {
-      function loadHistory() {
+    function historyKey(item) { return item.recordId || (item.downloadOnly ? item.downloadId || item.rowId : item.path) }
+    function removalChoices(item) {
+      return [
+        ['file', 'removeFile', item.missing && 'missingFile'],
+        ['records', 'removeRecords', item.unrecorded && 'noRecord'],
+      ].map(function ([target, label, reason]) {
+        return { target, label, reason: item.unsafe ? 'unsafeRow' : item.rowId ? reason : 'invalidRow' }
+      })
+    }
+    function createHistoryController({ state, patch, tasks }, submittedJob, useSource, keepHistoryOpen) {
+      function loadHistory(append) {
+        // Collapse concurrent completion signals into one trailing read, even
+        // during pagination. Explicit navigation still supersedes the old view.
+        if (append === 'auto' && tasks.busy('history')) { tasks.live.dirty = true; return }
+        tasks.live.dirty = false
+        var offset = append === true ? state.historyOffset : 0
+        // Queue polling may call an earlier render's loadHistory. Read the live view.
+        var current = tasks.live.historyView || state.historyView
+        var view = current === 'downloads' ? '' : current === 'retained' ? '&view=retained' : '&view=local'
+        // Refresh the requested depth; never splice stale tickets from an old tail.
+        var depth = append === 'auto' ? tasks.live.depth || 200 : offset + 200
+        tasks.live.depth = depth
+        var entries = offset ? new Map(state.history.map(function (f) { return [historyKey(f), f] })) : new Map()
         patch({ historyLoading: true, historyErr: '' })
-        function failed(message) { patch({ historyLoaded: true, historyLoading: false, historyErr: message }) }
-        tasks.run('history', getJson('/history?limit=200'), function (r) {
-          if (!r || !r.ok) { failed((r && r.message) || t('historyLoadFailed')); return }
-          patch({ history: Array.isArray(r.items) ? r.items : [], historyLoaded: true, historyLoading: false, historyErr: '' })
-        }, failed)
+        function finish(changes) {
+          tasks.cancel('history')
+          patch({ ...changes, historyLoaded: true, historyLoading: tasks.live.dirty })
+          if (tasks.live.dirty) loadHistory('auto')
+        }
+        function failed(message) { finish({ historyErr: message }) }
+        function read(start, directory, warning) {
+          var limit = Math.min(500, depth - start)
+          tasks.run('history', getJson('/history?limit=' + limit + view + (start ? '&offset=' + start : '')), function (r) {
+            if (!r || !r.ok) { failed((r && r.message) || t('historyLoadFailed')); return }
+            var page = Array.isArray(r.items) ? r.items : []
+            var dir = r.downloadDir || '', next = start + page.length
+            if (start && directory !== dir) { reloadDirectory(); return }
+            page.forEach(function (f) { entries.set(historyKey(f), f) })
+            if (r.more && page.length === limit && next < depth) { read(next, dir, r.warning || warning); return }
+            finish({ history: Array.from(entries.values()), historyErr: '',
+              historyWarning: r.warning || warning, hasRetained: !!r.hasRetained,
+              historyOffset: next, historyMore: !!r.more && !!page.length, historyDir: dir })
+          }, failed)
+        }
+        read(offset, state.historyDir, offset ? state.historyWarning : '')
       }
       function reloadDirectory() {
-        patch(historyState())
+        tasks.cancel('recovery')
+        tasks.cancel('remove')
+        tasks.live.directory = {}
+        patch({ ...historyState(), historyView: tasks.live.historyView || state.historyView })
         loadHistory()
+      }
+      function changeHistoryView(view) {
+        if (view === state.historyView || tasks.busy('recovery') || tasks.busy('remove')) return
+        keepHistoryOpen()
+        tasks.live.historyView = view
+        reloadDirectory()
+      }
+      function confirmRemoval(dialog) {
+        var draft = state.removal
+        if (!draft || draft.busy || tasks.busy('remove') || tasks.busy('recovery')) return
+        var { item, file, records } = draft
+        if (draft.review || (!file && !records) || removalChoices(item).some(choice => draft[choice.target] && choice.reason)) return
+        var target = file && records ? 'both' : file ? 'file' : 'records'
+        function failed(message) {
+          var review = target === 'both'
+          patch({ removal: { ...draft, review, error: message || t('recoveryError') } })
+          if (review) loadHistory()
+        }
+        patch({ removal: { ...draft, busy: true, error: '' } })
+        tasks.run('remove', post('/recover', { action: 'remove', target, rowId: item.rowId, confirm: true }), function (r) {
+          if (!r?.ok) { failed(r?.message); return }
+          dialog?.close()
+          dialog?.closest?.('section')?.querySelector('.vlens-history-views [aria-pressed="true"]')?.focus()
+          patch({ removal: null, recovery: {}, recoveryNote: t(target + 'Removed') })
+          loadHistory()
+        }, failed)
+      }
+      function showRecovery(key, mode, value) {
+        if (tasks.busy('recovery')) return
+        patch({ recovery: key ? { key, mode, value: value || '' } : {}, recoveryNote: '' })
+      }
+      function recover(action) {
+        var draft = state.recovery
+        if (!draft.key || tasks.busy('recovery') || !['legacy', 'fetch', 'relink'].includes(action)) return
+        if (action !== 'legacy' && !state.history.some(f => f.recordId === draft.key && f.missing)) return
+        var body = action === 'legacy' ? { action, text: draft.value.trim() } : { action, id: draft.key }
+        if (action === 'relink') body.path = draft.value.trim()
+        function failed(message) { patch({ recovery: { ...draft, error: message || t('recoveryError') } }) }
+        patch({ recovery: { ...draft, busy: true, error: '' }, recoveryNote: '' })
+        tasks.run('recovery', post('/recover', body), function (r) {
+          if (!r?.ok || (action === 'fetch' && !r.job?.id) || (action === 'legacy' && !r.url)) { failed(r?.message); return }
+          if (action === 'legacy') { patch({ recovery: { ...draft, error: '', url: r.url } }); return }
+          if (action === 'fetch') { patch({ recovery: {} }); submittedJob(r.job.id, body); return }
+          patch({ recovery: {}, recoveryNote: t('linkedFile') })
+          loadHistory()
+        }, failed)
+      }
+      function copySource(url) {
+        function note(key) { patch(function (prev) {
+          return prev.recovery === state.recovery ? { recovery: { ...prev.recovery, copy: t(key) } } : null
+        }) }
+        try { navigator.clipboard.writeText(url).then(function () { note('copiedOrigin') }, function () { note('copyManually') }) }
+        catch (_) { note('copyManually') }
       }
       function openFile(p) {
         var key = 'open:' + p
         if (tasks.busy(key)) return
+        var directory = tasks.live.directory
         var pending = { busy: true }
         function update(action) {
           patch(function (prev) {
@@ -1389,9 +1575,10 @@ window.__ModuleLoader__.load({
         update(pending)
         tasks.run(key, post('/open', { path: p }), function (r) {
           update(r && r.ok ? null : { error: (r && r.message) || t('openFailed') })
+          if (!r?.ok && directory === tasks.live.directory && state.history.some(f => f.path === p && f.recordId)) loadHistory('auto')
         }, function (message) { update({ error: t('openFailed') + '：' + message }) })
       }
-      return { state, patch, loadHistory, reloadDirectory, openFile }
+      return { state, patch, loadHistory, changeHistoryView, confirmRemoval, reloadDirectory, openFile, showRecovery, recover, useSource, copySource }
     }
 
     // 队列只依赖一个历史刷新命令。轮询回调不读上一次渲染的任务快照。
@@ -1413,20 +1600,72 @@ window.__ModuleLoader__.load({
       payloads.forEach(function (_, id) { if (!retryable.has(id)) payloads.delete(id) })
       return { jobs, jobsLoaded: true, jobsErr: '', retryPayloads: payloads, jobActions: actions, jobExpand: expanded }
     }
-    function createQueueController({ state: s, patch, tasks }, loadHistory, signature) {
+    function validJob(row) {
+      return typeof row?.id === 'string' && !!row.id && ['running', 'done', 'canceled', 'error'].includes(row.status) &&
+        Array.isArray(row.items) && row.items.every(it => it && typeof it.status === 'string' &&
+          Array.isArray(it.parts) && it.parts.every(part => part && typeof part === 'object'))
+    }
+    // A short response must cover the exact ordered set of running rows. Compare
+    // their entire public values, including nested parts, item notes and errors.
+    function mergeActive(jobs, active) {
+      var next = jobs, at = 0
+      for (var i = 0; i < jobs.length; i++) {
+        var old = jobs[i]
+        if (old.status !== 'running') continue
+        var row = active[at++]
+        if (!validJob(row) || row.id !== old.id || row.status !== 'running') return null
+        if (JSON.stringify(row) === JSON.stringify(old)) continue
+        if (next === jobs) next = jobs.slice()
+        next[i] = row
+      }
+      return at === active.length ? next : null
+    }
+    function createQueueController({ state: s, patch, tasks }, loadHistory) {
+      // Relative dates still advance on idle polls, but only for visible rows.
+      function watchHistory(visible) { tasks.live.minute = visible ? Math.floor(Date.now() / 60000) : null }
       function loadJobs() {
+        var base = tasks.live.snapshot
         function failed(message) {
+          tasks.live.snapshot = null
+          // Retry an invalid patch once, unconditionally. Never loop on a bad
+          // full response or silently retry an authentication refusal.
+          if (base && message !== t('loginRequired') && message !== t('ownerRequired')) { loadJobs(); return }
           patch({ jobsLoaded: true, jobsErr: message })
           tasks.after('jobs', 15000, loadJobs)
         }
-        tasks.run('jobs', getJson('/jobs'), function (r) {
+        tasks.run('jobs', getJson('/jobs' + (base ? '?revision=' + base.revision : '')), function (r) {
           if (!r || !r.ok) { failed((r && r.message) || t('queueLoadFailed')); return }
-          var jobs = Array.isArray(r.jobs) ? r.jobs : []
-          var sig = jobs.map(function (j) { return j.id + ':' + j.status }).join('|')
-          var changed = signature.current !== null && sig !== signature.current
-          signature.current = sig
+          if (r.active !== undefined) {
+            var merged = base && r.revision === base.revision && r.jobs === undefined && Array.isArray(r.active) && mergeActive(base.jobs, r.active)
+            if (!merged) { failed(t('queueLoadFailed')); return }
+            if (merged !== base.jobs) {
+              tasks.live.snapshot = { revision: base.revision, jobs: merged }
+              patch({ jobs: merged })
+            } else if (tasks.live.minute != null && tasks.live.minute !== Math.floor(Date.now() / 60000)) {
+              watchHistory(true)
+              patch({})
+            }
+            tasks.after('jobs', r.active.length ? 1200 : 15000, loadJobs)
+            return
+          }
+          var jobs = r.jobs
+          if (!Array.isArray(jobs) || (r.revision !== undefined && (typeof r.revision !== 'string' ||
+            !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(r.revision) || !jobs.every(validJob)))) {
+            failed(t('queueLoadFailed')); return
+          }
+          var previous = tasks.live.members
+          var members = new Map(jobs.map(j => [j.id, j.status]))
+          if (members.size !== jobs.length || jobs.some(j => !j.id || !j.status)) {
+            failed(t('queueLoadFailed')); return
+          }
+          // Only a new, still-empty transfer is known not to have changed files.
+          // Refresh on completion (including partial/canceled), eviction or restart.
+          var changed = previous && (Array.from(previous.keys()).some(id => !members.has(id)) || jobs.some(j =>
+            previous.get(j.id) !== j.status && (!r.revision || j.status !== 'running' || j.items.some(it => it.status === 'done'))))
+          tasks.live.members = members
+          tasks.live.snapshot = r.revision ? { revision: r.revision, jobs } : null
           patch(function (prev) { return reconcileJobs(prev, jobs) })
-          if (changed) loadHistory()
+          if (changed) loadHistory('auto')
           var running = jobs.some(function (j) { return j.status === 'running' })
           tasks.after('jobs', running ? 1200 : 15000, loadJobs)
         }, failed)
@@ -1438,9 +1677,10 @@ window.__ModuleLoader__.load({
           if (previousId) payloads.delete(previousId)
           payloads.set(id, payload)
           if (payloads.size > 50) payloads.delete(payloads.keys().next().value)
-          return { retryPayloads: payloads, activity: 'queue' }
+          return { retryPayloads: payloads, activity: prev.activity === s.activity ? 'queue' : prev.activity }
         })
-        signature.current = ''
+        tasks.live.members ??= new Map()
+        tasks.live.snapshot = null
         loadJobs()
       }
       function runJobAction(id, action) {
@@ -1464,7 +1704,8 @@ window.__ModuleLoader__.load({
           if (!retry) loadJobs()
         }
         update(pending)
-        tasks.run(key, post(retry ? '/download' : '/cancel', body), function (r) {
+        var route = !retry ? '/cancel' : body.action === 'fetch' ? '/recover' : '/download'
+        tasks.run(key, post(route, body), function (r) {
           if (!r || !r.ok || (retry && (!r.job || !r.job.id))) { failed(r && r.message); return }
           if (retry) {
             update({ note: t('retried') })
@@ -1478,7 +1719,7 @@ window.__ModuleLoader__.load({
       function toggleJob(id) {
         patch(function (prev) { return { jobExpand: Object.assign({}, prev.jobExpand, { [id]: !prev.jobExpand[id] }) } })
       }
-      return { state: s, patch, loadJobs, submittedJob, runJobAction, toggleJob }
+      return { state: s, patch, loadJobs, submittedJob, runJobAction, toggleJob, watchHistory }
     }
 
     // 保存目录的两个入口共用写锁、配置合并和目录刷新；登录只需通知重新读取配置。
@@ -1732,8 +1973,9 @@ window.__ModuleLoader__.load({
         if (i >= 0) cur.splice(i, 1); else cur.push(id)
         setPick({ [field]: cur })
       }
-      function doProbe() {
-        var raw = String(s.url || '').trim()
+      function doProbe() { probeUrl(s.url) }
+      function probeUrl(value) {
+        var raw = String(value || '').trim()
         var url = extractUrl(raw)
         function failed(message) { patch({ phase: 'error', parseErr: message, info: null }) }
         if (!url) { failed(raw ? t('noUrlInText') : t('needUrl')); return }
@@ -1768,13 +2010,21 @@ window.__ModuleLoader__.load({
           tasks.after('note', 4500, function () { patch({ submitNote: '' }) })
         }, finish)
       }
-      return { state: s, patch, resetUrl, focusUrl, setPick, toggleArr, doProbe, doDownload }
+      return { state: s, patch, resetUrl, focusUrl, setPick, toggleArr, doProbe, probeUrl, doDownload }
     }
 
-    function createPanelControllers(domains, signature) {
-      var files = createHistoryController(domains.files)
+    function createPanelControllers(domains) {
+      var files = createHistoryController(domains.files, function (id, payload) { queue.submittedJob(id, payload) },
+        function (url, parse) {
+          source.resetUrl(url)
+          if (parse) {
+            source.probeUrl(url)
+            files.showRecovery(null)
+            if (typeof document !== 'undefined') document.getElementById('vlens-url')?.scrollIntoView({ block: 'center' })
+          } else source.focusUrl()
+        }, function () { domains.queue.patch({ activity: 'history' }) })
       var settings = createSettingsController(domains.settings, files.reloadDirectory)
-      var queue = createQueueController(domains.queue, files.loadHistory, signature)
+      var queue = createQueueController(domains.queue, files.loadHistory)
       var source = createSourceController(domains.source, settings.state.status, queue.submittedJob)
       function load() {
         settings.loadState(); settings.loadSettings(); queue.loadJobs(); files.loadHistory()
@@ -1782,15 +2032,17 @@ window.__ModuleLoader__.load({
       return { files, settings, queue, source, load }
     }
 
-    function Panel() {
+    function Panel(props) {
       var [view, setView] = useState('main')
       var { files, settings, queue, source, load } = createPanelControllers({
         files: useDomain(historyState), settings: useDomain(settingsState),
         queue: useDomain(queueState), source: useDomain(sourceState),
-      }, useRef(null))
+      })
       useEffect(load, [])
 
       var isSettings = view === 'settings'
+      var clock = !isSettings && files.state.history.length > 0 && showsHistory(queue.state, files.state)
+      useEffect(function () { queue.watchHistory(clock) }, [clock])
       var viewButton = h('button', {
         type: 'button', className: 'vlens-btn vlens-view-toggle',
         'aria-label': isSettings ? t('backToDownload') : t('settings'),
@@ -2007,6 +2259,9 @@ window.__ModuleLoader__.load({
             h('div', { className: 'vlens-alert-msg' }, s.settingsLoadErr),
             h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: function () { loadSettings() } }, t('retry'))))))
       }
+      top.push(h('section', { key: 'review', className: 'vlens-card vlens-settings-card' },
+        h('h2', { className: 'vlens-settings-card-title' }, t('reviewTitle')),
+        h('p', { className: 'vlens-setting-hint' }, t('reviewHint'))))
       if (!s.settings && !s.settingsLoadErr) {
         top.push(h('div', { key: 'skel', className: 'vlens-card' },
           h('div', { className: 'vlens-skel vlens-skel-line', style: { width: '38%', height: '14px' } }),
@@ -2259,9 +2514,9 @@ window.__ModuleLoader__.load({
 
       // 图文图片
       if (images.length) {
-        var imgSel = s.pick.imageIds || []
+        var imgSel = new Set(s.pick.imageIds || [])
         var imgCount = 0
-        for (var ii = 0; ii < images.length; ii++) if (imgSel.indexOf(images[ii].id) >= 0) imgCount += 1
+        for (var ii = 0; ii < images.length; ii++) if (imgSel.has(images[ii].id)) imgCount += 1
         var showAllI = s.imagesExpanded || images.length <= 12
         var shownI = showAllI ? images : images.slice(0, 12)
         blocks.push(h('div', { className: 'vlens-picker-block', key: 'images' },
@@ -2274,7 +2529,7 @@ window.__ModuleLoader__.load({
           ),
           h('div', { className: 'vlens-thumbs' },
             shownI.map(function (im, i) {
-              var on = imgSel.indexOf(im.id) >= 0
+              var on = imgSel.has(im.id)
               return h('label', { key: 'im' + i + '-' + im.id, className: 'vlens-thumb' + (on ? ' is-on' : ''), title: im.label || '' },
                 h('input', { type: 'checkbox', checked: on, onChange: function () { toggleArr('imageIds', im.id) }, 'aria-label': t('selectImage', { n: i + 1 }) }),
                 h(SafeImg, { src: imgUrl(im.url), alt: t('imageAlt', { n: i + 1 }), className: 'vlens-thumb-img', fallbackClass: 'vlens-thumb-fallback' }),
@@ -2414,7 +2669,10 @@ window.__ModuleLoader__.load({
       }
       var retryable = s.retryPayloads.has(j.id) && canRetryJob(j)
       var actions = []
-      if (retryable) actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: retrying, onClick: function () { runJobAction(j.id, 'retry') } }, icon('refresh', 13), h('span', null, retrying ? t('retrying') : t('retryJob'))))
+      if (retryable) {
+        var retryLabel = s.retryPayloads.get(j.id)?.action === 'fetch' ? 'recoverFile' : 'retryJob'
+        actions.push(h('button', { key: 'retry', type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: retrying, onClick: function () { runJobAction(j.id, 'retry') } }, icon('refresh', 13), h('span', null, retrying ? t('retrying') : t(retryLabel))))
+      }
       return h('article', { className: 'vlens-job', key: j.id },
         h('div', { className: 'vlens-job-top' },
           h('span', { className: 'vlens-job-title', title: title }, title),
@@ -2433,6 +2691,14 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Only progress can replace jobs without replacing the action maps. The
+    // handlers for a card read that row, its actions, the view and file state.
+    var JobCard = React.memo && React.memo(({ queue, files, job }) => renderJob(queue, files, job), (a, b) => {
+      var prev = a.queue.state, next = b.queue.state
+      return a.job === b.job && a.locale === b.locale && a.files.state === b.files.state &&
+        prev.activity === next.activity && prev.jobActions === next.jobActions &&
+        prev.jobExpand === next.jobExpand && prev.retryPayloads === next.retryPayloads
+    })
     function renderQueue(queue, files, queueErr) {
       var { state: s, loadJobs } = queue
       var jobs = (s.jobs || []).slice().sort(function (a, b) {
@@ -2455,7 +2721,9 @@ window.__ModuleLoader__.load({
       } else if (jobs.length === 0) {
         body = emptyFrame('queue')
       } else {
-        body = h('div', { className: 'vlens-queue-list' }, jobs.map(function (j) { return renderJob(queue, files, j) }))
+        var locale = t('jobDone')
+        body = h('div', { className: 'vlens-queue-list' }, jobs.map(job => JobCard
+          ? h(JobCard, { key: job.id, job, queue, files, locale }) : renderJob(queue, files, job)))
       }
       return h('section', { 'aria-labelledby': 'vlens-queue-tab' },
         queueErr ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, queueErr)) : null,
@@ -2464,13 +2732,121 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function renderTitleSearch(draft, patch, item) {
+      // Never seed a query automatically or use a path or the local inference input.
+      var name = item?.name || ''
+      // Strip only download suffixes. Brackets and tags like #4K can be part of the title.
+      var title = /[\\/:=;?&%]/.test(name) ? '' : name.replace(/\.[a-z0-9]{1,8}$/i, '').trim()
+        .replace(/\s*[\[【](?:\d{15,25}|[a-f0-9]{24}|(?:BV[\da-z]{10}|av\d+)(?:_P\d+)?|[\w-]{11})[\]】](?:\s*\[[^\]]+\]|\s+(?:\d{3,4}p\d*|[248]k|\d+fps|hdr|avc|hevc|av1|h\.?26[45]|\d+kbps))*(?: \((?:[1-8]|[a-f0-9]{8})\))?(?:\.(?:video|audio))?$/i, '')
+        .replace(/\s+\[(?:\d{3,4}p\d*|[248]k|原画|高清|超清)(?:\s[^\]]*)?\]$/i, '').trim()
+      var text = draft.search || '', query = text.trim()
+      var valid = /^[\p{L}\p{M}\p{N} #＃_，。！？：；、·…—（）()【】\[\]《》“”‘’「」『』,.!'~+\-]{1,255}$/u.test(query) &&
+        /[\p{L}\p{N}]/u.test(query) && !/\b(?:cookie|bearer|authorization|sessdata|sessionid|token)\b/i.test(query)
+      function link(label, base) {
+        return h('a', { className: 'vlens-btn vlens-btn-sm', target: '_blank', rel: 'noopener noreferrer', referrerPolicy: 'no-referrer',
+          href: base + encodeURIComponent(query) }, t(label))
+      }
+      return h('details', null, h('summary', null, t('titleSearch')),
+        h('p', null, t('searchHint')),
+        title ? h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: draft.busy,
+          onClick: function () { patch({ recovery: { ...draft, search: title } }) } }, t('useTitle')) : null,
+        h('input', { className: 'vlens-input', 'aria-label': t('titleKeywords'), placeholder: t('titleKeywords'), value: text,
+          maxLength: 255, autoComplete: 'off', spellCheck: false, disabled: draft.busy,
+          onChange: function (e) { patch({ recovery: { ...draft, search: e.target.value } }) } }),
+        !query ? null : !valid ? h('p', { role: 'alert' }, t('invalidKeywords')) : h('div', { className: 'vlens-recovery-actions' },
+          link('searchDouyin', 'https://www.douyin.com/search/'), link('searchBili', 'https://search.bilibili.com/all?keyword=')))
+    }
+
+    function renderRecovery(files, item) {
+      var { state: s, showRecovery, recover, useSource, copySource, patch } = files
+      var draft = s.recovery
+      var key = item ? historyKey(item) : 'legacy-input'
+      if (draft.key !== key) return null
+      var manual = !item || (!item.recordId && !item.legacyUrl)
+      var url = manual ? draft.url : item.recordId ? item.sourceUrl : item.legacyUrl
+      var legacy = !item || !item.recordId
+      function button(label, click, disabled) {
+        return h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', disabled: !!(draft.busy || disabled), onClick: click }, t(label))
+      }
+      function input(label) {
+        return h('input', { className: 'vlens-input', 'aria-label': t(label), placeholder: t(label), autoComplete: 'off',
+          spellCheck: false, value: draft.value, disabled: draft.busy, onChange: function (e) {
+            patch({ recovery: { key, mode: draft.mode, value: e.target.value } })
+          } })
+      }
+      var relink = draft.mode === 'relink'
+      return h('div', { className: 'vlens-recovery', 'aria-busy': !!draft.busy },
+        h('span', null, t(!legacy ? 'savedOrigin' : url ? 'candidateHint' : 'manualHint')),
+        manual ? input('legacyName') : null,
+        url ? h('span', { className: 'vlens-recovery-url' }, url) : null,
+        url ? h('div', { className: 'vlens-recovery-actions' },
+          button('copyOrigin', function () { copySource(url) }),
+          button('fillOrigin', function () { useSource(url) })) : null,
+        draft.copy ? h('span', { role: 'status' }, draft.copy) : null,
+        item?.missing && !legacy ? h('span', null, relink ? t('linkPath') : t('recoverHint'), ' · ', s.historyDir) : null,
+        relink ? input('linkPath') : null,
+        h('div', { className: 'vlens-recovery-actions' },
+          manual && !url ? button('makeCandidate', function () { recover('legacy') }, !draft.value.trim()) : null,
+          legacy && url ? button('probeCandidate', function () { useSource(url, true) }) : null,
+          relink ? button('checkFile', function () { recover('relink') }, !draft.value.trim()) : null,
+          !legacy && !draft.mode && item.missing && url ? button('recoverFile', function () { recover('fetch') }) : null,
+          !legacy && !draft.mode && item.missing ? button('linkFile', function () { showRecovery(key, 'relink') }) : null,
+          button('cancel', function () { showRecovery(relink ? key : null) }),
+          draft.busy ? h('span', { className: 'vlens-spinner' }) : null),
+        draft.error ? h('span', { role: 'alert', className: 'vlens-history-save-error' }, draft.error) : null,
+        legacy ? renderTitleSearch(draft, patch, item) : null)
+    }
+
+    function showRemovalDialog(node) { if (node && !node.open) node.showModal() }
+    function renderRemoval(files) {
+      var draft = files.state.removal
+      if (!draft) return null
+      var { item, busy, error, review } = draft
+      function close(e) {
+        if (busy) { e.preventDefault(); return }
+        e.currentTarget.closest('dialog').close()
+        files.patch({ removal: null })
+      }
+      return h('dialog', { className: 'vlens-remove-dialog', ref: showRemovalDialog, onCancel: close,
+        'aria-labelledby': 'vlens-remove-title', 'aria-describedby': 'vlens-remove-path', 'aria-busy': !!busy },
+        h('h2', { id: 'vlens-remove-title' }, t('removeTitle')),
+        h('p', { id: 'vlens-remove-path', className: 'vlens-remove-path' }, item.path || item.rel || item.name),
+        h('div', { role: 'group', 'aria-labelledby': 'vlens-remove-title' }, removalChoices(item).map(function (choice) {
+          return h('label', { key: choice.target, className: 'vlens-remove-choice' },
+            h('input', { type: 'checkbox', name: 'vlens-remove', value: choice.target, checked: !!draft[choice.target],
+              disabled: !!(busy || review || choice.reason), 'aria-label': t(choice.label), 'aria-describedby': 'vlens-impact-' + choice.target,
+              onChange: function (e) { files.patch({ removal: { ...draft, error: '', [choice.target]: e.target.checked } }) } }),
+            h('span', null, t(choice.label), h('small', { id: 'vlens-impact-' + choice.target }, t(choice.reason || choice.target + 'Impact'))))
+        })),
+        error ? h('p', { role: 'alert', className: 'vlens-history-save-error' }, error) : null,
+        review ? h('p', null, t('checkRemoval')) : null,
+        h('div', { className: 'vlens-file-actions' },
+          h('button', { type: 'button', className: 'vlens-btn', disabled: busy, onClick: close }, t('cancel')),
+          h('button', { type: 'button', className: 'vlens-btn', disabled: !!busy || !!review || (!draft.file && !draft.records),
+            onClick: function (e) { files.confirmRemoval(e.currentTarget.closest('dialog')) } },
+          busy ? h('span', { className: 'vlens-spinner' }) : null, t('confirmRemove'))))
+    }
+
     function renderHistory(files) {
       var { state: s, patch, loadHistory, openFile } = files
-      var items = filterHistory(s.history, s.historyFilter)
+      var local = s.historyView === 'local'
+      var retained = s.historyView === 'retained'
+      var items = filterHistory(s.history.filter(f => local ? !f.missing : retained ? f.hidden : !f.hidden && !f.unrecorded), s.historyFilter)
       var shown = items.slice(0, s.historyShown || 60)
       var remaining = items.length - shown.length
       var groups = historyGroups(shown)
       var loading = s.historyLoading && !s.historyLoaded
+      function viewButton(view, label) {
+        return h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', 'aria-pressed': s.historyView === view || retained && view === 'downloads',
+          disabled: !!s.recovery.busy, onClick: function () { files.changeHistoryView(view) } }, t(label))
+      }
+      function toggle(item) {
+        var key = item ? historyKey(item) : 'legacy-input'
+        var expanded = s.recovery.key === key
+        return h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet vlens-origin-toggle',
+          'aria-expanded': expanded, disabled: !!s.recovery.busy, 'aria-label': item ? t('restore') + ' · ' + item.name : t('findOrigin'),
+          onClick: function () { files.showRecovery(expanded ? null : key, undefined, item?.name) } }, t(item ? 'restore' : 'findOrigin'))
+      }
       var filter = s.history.length || s.historyFilter ? h('div', { className: 'vlens-input-wrap vlens-search' },
         h('span', { className: 'vlens-input-icon' }, icon('search', 16)),
         h('input', { type: 'text', id: 'vlens-filter', className: 'vlens-input', autoComplete: 'off',
@@ -2493,7 +2869,8 @@ window.__ModuleLoader__.load({
             h('div', { className: 'vlens-alert-msg' }, s.historyErr),
             h('div', { className: 'vlens-alert-actions' }, h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm', onClick: loadHistory }, t('retry')))))
       } else if (items.length === 0) {
-        body = s.historyFilter ? h('div', { className: 'vlens-empty', role: 'status' }, t('noResults')) : emptyFrame('history')
+        body = s.historyFilter || !local
+          ? h('div', { className: 'vlens-empty', role: 'status' }, t(s.historyFilter ? 'noResults' : 'noRecords')) : emptyFrame('history')
       } else {
         var groupsEl = groups.map(function (g) {
           return h('div', { key: g.key },
@@ -2509,18 +2886,25 @@ window.__ModuleLoader__.load({
               var tm = fmtHistoryTime(f.mtime)
               if (tm) metaParts.push(tm)
               var open = s.openActions.get(f.path) || {}
-              return h('div', { key: f.path },
+              return h('div', { key: historyKey(f) },
                 h('div', { className: 'vlens-file-row' },
                   h('span', { className: 'vlens-file-icon is-' + kind, 'aria-hidden': 'true' }, icon(ic, 19)),
                   h('div', { className: 'vlens-file-main' },
                     h('span', { className: 'vlens-file-name', title: f.path }, f.name || f.rel || ''),
+                    f.missing ? h('span', { className: 'vlens-missing' }, t('missingFile')) : null,
                     h('span', { className: 'vlens-file-meta', title: f.path }, metaParts.join(' · ')),
                   ),
-                  h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-locate', title: t('open'),
-                    'aria-label': t('open') + ' · ' + f.name, disabled: open.busy, onClick: function () { openFile(f.path) } },
-                    open.busy ? h('span', { className: 'vlens-spinner' }) : icon('folder', 17), h('span', null, t('open'))),
+                  h('div', { className: 'vlens-file-actions', role: 'group', 'aria-label': f.name },
+                    !local ? null : h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-locate', title: t('open'),
+                      'aria-label': t('open') + ' · ' + f.name, disabled: open.busy, onClick: function () { openFile(f.path) } },
+                      open.busy ? h('span', { className: 'vlens-spinner' }) : icon('folder', 17), h('span', null, t('open'))),
+                    h('button', { type: 'button', className: 'vlens-btn vlens-btn-sm vlens-btn-quiet', 'aria-haspopup': 'dialog',
+                      disabled: !!s.recovery.busy, onClick: function () { patch({ removal: { item: f }, recoveryNote: '' }) } }, t('removeMenu')),
+                    local ? null : toggle(f)),
                 ),
-                open.error ? h('div', { className: 'vlens-row-error', role: 'alert' }, open.error) : null,
+                local && open.error ? h('div', { className: 'vlens-row-error', role: 'alert' }, open.error) : null,
+                f.warning ? h('div', { className: 'vlens-missing' }, f.warning) : null,
+                local ? null : renderRecovery(files, f),
               )
             }),
           )
@@ -2533,9 +2917,19 @@ window.__ModuleLoader__.load({
               onClick: function () { patch({ historyShown: (s.historyShown || 60) + 60 }) },
             }, t('showMoreHistory', { n: remaining }))) : null)
       }
-      return h('section', { 'aria-labelledby': 'vlens-history-tab' }, filter,
+      return h('section', { 'aria-labelledby': 'vlens-history-tab' },
+        h('div', { className: 'vlens-history-views', role: 'group', 'aria-label': t('history') },
+          viewButton('local', 'localDownloads'), viewButton('downloads', 'downloadRecords')),
+        renderRemoval(files),
+        !local && (s.hasRetained || retained) ? h('button', { type:'button', className:'vlens-inline-link', disabled:!!s.recovery.busy,
+          onClick:function () { files.changeHistoryView(retained ? 'downloads' : 'retained') } }, t(retained ? 'backToRecords' : 'retained')) : null,
+        retained ? h('p', null, t('retainedHint')) : null, filter,
+        s.historyWarning ? h('div', { className: 'vlens-missing', role: 'alert' }, s.historyWarning) : null,
+        local ? null : toggle(null), local ? null : renderRecovery(files, null),
+        s.recoveryNote ? h('div', { role: 'status' }, s.recoveryNote) : null,
         s.historyErr && items.length > 0 ? h('div', { className: 'vlens-inline-error', role: 'alert' }, icon('alert', 13), h('span', null, s.historyErr)) : null,
-        body)
+        body, s.historyMore && !remaining ? h('button', { type: 'button', className: 'vlens-inline-link',
+          disabled: s.historyLoading, onClick: function () { loadHistory(true) } }, t('olderEntries')) : null)
     }
 
     function renderDestination(settings, info) {
@@ -2580,10 +2974,18 @@ window.__ModuleLoader__.load({
       return saveDirBar
     }
 
-    function renderActivity(queue, files, queueErr) {
+    function showsHistory(s, files) {
+      return s.activity ? s.activity === 'history' : !!(files.removal || files.historyView === 'downloads' || files.recoveryNote || files.recovery.key || (!s.jobs.length && !s.jobsErr && (files.history.length || files.historyWarning)))
+    }
+    // A hidden job's byte count doesn't change file rows. Keep source and
+    // settings in the comparison: restore actions can start a new preview.
+    var HistoryPane = React.memo && React.memo(({ files }) => renderHistory(files), (a, b) =>
+      a.files.state === b.files.state && a.source === b.source && a.status === b.status &&
+      a.activity === b.activity && a.minute === b.minute && a.locale === b.locale)
+    function renderActivity(queue, files, queueErr, source, settings) {
       var { state: s, patch, loadJobs } = queue
       var running = s.jobs.filter(function (j) { return j.status === 'running' }).length
-      var history = s.activity ? s.activity === 'history' : !s.jobs.length && !s.jobsErr && files.state.history.length > 0
+      var history = showsHistory(s, files.state)
       function switcher(key, glyph, label, n, selected) {
         return h('button', { type: 'button', id: 'vlens-' + key + '-tab', className: 'vlens-switch', 'aria-pressed': selected,
           onClick: function () { patch({ activity: key }) } }, icon(glyph, 17), label,
@@ -2597,7 +2999,9 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'vlens-btn vlens-btn-quiet vlens-reload', title: t('refresh'),
             disabled: history && files.state.historyLoading, onClick: history ? files.loadHistory : loadJobs, 'aria-label': t('refresh') },
             history && files.state.historyLoading ? h('span', { className: 'vlens-spinner' }) : icon('refresh', 16))),
-        history ? renderHistory(files) : renderQueue(queue, files, queueErr))
+        !history ? renderQueue(queue, files, queueErr) : HistoryPane
+          ? h(HistoryPane, { files, source:source.state, status:settings.state.status, activity:s.activity,
+            minute:Math.floor(Date.now() / 60000), locale:t('history') }) : renderHistory(files))
     }
 
     // ===================================================================
@@ -2664,7 +3068,7 @@ window.__ModuleLoader__.load({
           !info ? infoSection : null, renderDestination(settings, info),
           h('div', { className: 'vlens-grid' + (info ? ' is-ready' : '') },
             info ? h('div', { className: 'vlens-main-col' }, infoSection, renderActionBar(source, sel, settings.state.status, queue)) : null,
-            renderActivity(queue, files, s.queueErr))))
+            renderActivity(queue, files, s.queueErr, source, settings))))
     }
 
     // =====================================================================

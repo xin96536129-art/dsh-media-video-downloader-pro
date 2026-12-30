@@ -59,10 +59,11 @@ try {
   const acquire = await import(new URL('../lib/engines/acquire.mjs', import.meta.url).href)
 
   let toolDef = null
+  let observer = null
   let routeHandler = null
   const ctx = {
     effect: (fn) => { try { fn() } catch { /* ignore */ } },
-    tools: { register: (def) => { toolDef = def; return () => {} } },
+    tools: { register: (def) => { if (def.name === 'video_observe') observer = def; else toolDef = def; return () => {} } },
     get: (name) => (name === 'webServer' ? { register: (def) => { routeHandler = def; return () => {} } } : undefined),
   }
   mod.apply(ctx)
@@ -100,9 +101,16 @@ try {
   }
 
   await test('工具 schema 与参数契约', async () => {
+    eq(observer.parameters.properties.action.enum.join(','), 'open,read,search,list,release', '观察动作')
+    ok(observer.parameters.properties.id.description.includes('实时可用资源'), '动态资源核验')
+    eq((await observer.execute({ action: 'list' })).ok, false, '观察入口不接受无会话调用')
+    for (const action of ['understand', 'zoom']) {
+      const result = await route('POST', '/' + action, {})
+      ok(!result.data.ok && result.data.message.includes('video_observe'), '旧面板不得另取素材')
+    }
     eq(toolDef.name, 'video_lens', '工具名')
-    eq(toolDef.presentCall({ action: 'probe' }).title, '视频下载器pro · 解析', '工具卡片标题')
-    ok(toolDef.description.startsWith('视频下载器pro：'), '工具描述使用产品名')
+    eq(toolDef.presentCall({ action: 'probe' }).title, 'DSH-Video-downloader-lens-pro · 解析', '工具卡片标题')
+    ok(toolDef.description.startsWith('DSH-Video-downloader-lens-pro：'), '工具描述使用产品名')
     const p = toolDef.parameters.properties
     for (const k of ['preset', 'mode', 'cover', 'audioId', 'startSec', 'endSec', 'maxFrames', 'jobId']) ok(k in p, `PARAMETERS 应包含 ${k}`)
     ok(!('keep' in p), '未接入的 keep 参数已移除')
@@ -287,11 +295,11 @@ try {
       videos: { 'fake-1': { id: 'fake-1', title: '虚构记录', duration: 5, sheets: [], frames: [], createdAt: now, lastAccess: now } },
     }), 'utf8')
     const a = await tool('list', {}, 'sess-A')
-    ok(a.ok && a.message.includes('虚构记录'), 'sess-A 看到自己的记录')
+    ok(a.ok && a.message.includes('fake-1') && !a.message.includes('虚构记录'), 'sess-A 只看到自己的清理标识')
     const b = await tool('list', {}, 'sess-B')
-    ok(b.ok && !b.message.includes('虚构记录'), 'sess-B 看不到 sess-A 的记录')
+    ok(b.ok && !b.message.includes('fake-1'), 'sess-B 看不到 sess-A 的记录')
     const def = await tool('list', {})
-    ok(def.ok && !def.message.includes('虚构记录'), '无 exec 时不串入 sess-A')
+    ok(def.ok && !def.message.includes('fake-1'), '无 exec 时不串入 sess-A')
   })
 
   await test('cookie：HttpOnly 生效；/logout 迁移旧版内部文件；缺失外部文件不复活', async () => {

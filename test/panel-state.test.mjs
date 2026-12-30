@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fixture } from './client-harness.mjs'
 
-const history = '/history?limit=200'
+const history = '/history?limit=200&view=local'
 const url = 'https://example.test/first'
 const info = {
   title: 'first', source: 'bilibili', ref: 'fixture',

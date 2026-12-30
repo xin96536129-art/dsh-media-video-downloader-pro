@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Video Downloader Pro",
-    "description": "Download Bilibili, Douyin and Xiaohongshu videos at your chosen quality, pick individual photos and covers, or save a Bilibili lecture as an MP3. Ask AI in DSH to walk you through a tutorial using timestamped frames.\nPaste share text in Video Download or send a link and time range in chat. The panel requires DSH owner sign-in. Sampling, merging and MP3 conversion require FFmpeg. Use a vision model for images and yt-dlp for other supported sites."
+    "title": "DSH-Video-downloader-lens-pro",
+    "description": "Save permanently from the sidebar. Separately approve video_observe in chat for local analysis and recall by time, region or shot. Temporary access lasts at most 24 hours from job start.\nSupports some Bilibili, Douyin and Xiaohongshu posts, uploads, curated imports and eligible same-session handles. Requires FFmpeg and ffprobe; images require vision. DSH reviews each observation request. A local scan is not model viewing or hearing."
   }
 }

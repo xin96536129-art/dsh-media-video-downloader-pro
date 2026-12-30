@@ -90,7 +90,7 @@ globalThis.WebSocket = class extends EventTarget {
       }
       if (method === 'Network.getResponseBody') result = { body: '{"play_addr":"sample"}' }
       if (method === 'Runtime.evaluate') result = { result: { value: msg.params.expression.includes('noteDetailMap')
-        ? { ready: true, note: { noteId, title: 'note', imageList: [{ url: 'https://example.invalid/pic' }] } }
+        ? { ready: true, note: { noteId, title: 'note', imageList: [{ url: 'https://sns-img-qc.xhscdn.com/browser-fixture-pic' }] } }
         : JSON.stringify({ title: 'page', vids: ['https://example.invalid/media'] }) } }
     }
     this.message({ id, result, sessionId })
@@ -118,6 +118,7 @@ test('并发无头抓取和小红书可见窗口：新建独立沙箱配置，�
   assert.deepEqual(page.videos, ['https://example.invalid/media'])
   assert.equal(note.title, 'note')
   assert.equal(note.images.length, 1)
+  assert.equal(note.images[0].url, 'https://sns-img-qc.xhscdn.com/browser-fixture-pic')
   cleaned(2)
   assert.notEqual(sessions[0].profile, sessions[1].profile)
   for (const { args, options, calls, forced } of sessions) {
@@ -140,6 +141,18 @@ test('小红书分享页失败后保留桌面兜底，分享参数不进入进�
   cleaned(1)
   assert.ok(!sessions[0].args.some(arg => arg.includes('xsec_token=')))
   assert.equal(sessions[0].calls.find(c => c.method === 'Page.navigate').params.url, url)
+})
+
+test('小红书移动状态允许等号前后空白，权限拒绝或无法核实的重复状态不能触发桌面兜底', async t => {
+  const url = xhsUrl + '?xsec_token=offline'
+  const script = row => `<script>window.__INITIAL_STATE__ = ${JSON.stringify({noteData:{data:{noteData:{noteId},...row}}})};</script>`
+  let body
+  t.mock.method(globalThis, 'fetch', async () => new Response(body))
+  body = script({ isPreview:true })
+  await assert.rejects(xhsProbe(url), { code:'SOURCE_RESTRICTED' })
+  body = script({}) + script({ isPreview:true })
+  await assert.rejects(xhsProbe(url), { code:'INTEGRITY_FAILED' })
+  cleaned(0)
 })
 
 test('小红书移动页请求取消后不启动桌面兜底', async t => {

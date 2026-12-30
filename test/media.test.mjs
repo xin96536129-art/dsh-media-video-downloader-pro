@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdtemp, mkdir, readdir, readFile, writeFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -60,9 +60,15 @@ try {
     await writeFile(join(state, 'config.json'), JSON.stringify({ downloadDir: downloads, sheetCanvas: 320, workTtlHours: 0 }))
     const input = join(root, 'portrait.mp4')
     execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=96x160:rate=12:duration=2',
-      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:v', 'mpeg4', '-c:a', 'aac', '-movflags', '+faststart', input])
+      '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono:d=2', '-c:v', 'mpeg4', '-c:a', 'aac', '-movflags', '+faststart', input])
     const clip = await readFile(input)
+    const shorter = join(root, 'shorter.mp4')
+    execFileSync('ffmpeg', ['-nostdin','-v','error','-i',input,'-vf','crop=96:128','-c:v','mpeg4','-c:a','copy','-movflags','+faststart',shorter])
+    const swapped = await readFile(shorter)
+    let served = clip, swapAfterProbe = false
     server.on('request', (req, res) => {
+      const clip = served
+      if (swapAfterProbe) served = swapped
       const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '')
       const first = Number(range?.[1]) || 0
       const end = range?.[2] ? Math.min(clip.length, Number(range[2]) + 1) : clip.length
@@ -84,7 +90,7 @@ try {
     assert.ok(await previous && await refreshed)
     assert.equal(runtime.findFfprobe(), refreshed, 'late completion cannot refill a stale cache')
     let def, handler
-    apply({ effect: fn => fn(), tools: { register: d => { def = d } }, get: key => key === 'webServer' && { register: d => { handler = d.handler } } })
+    apply({ effect: fn => fn(), tools: { register: d => { if (d.name === 'video_lens') def = d } }, get: key => key === 'webServer' && { register: d => { handler = d.handler } } })
     const exec = (action, args = {}, id = 'A') => def.execute({ action, ...args }, { agent: { session: { id } } })
     const direct = { streamUrl, referer: origin + '/' }
     const probe = await exec('probe', direct)
@@ -93,20 +99,28 @@ try {
     assert.match(def.output.render({}, probe)[0].text, /variantId=stream/)
     assert.ok(!JSON.stringify(probe).includes('NOT_FOR_MODEL'))
     const window = { ...direct, startSec: 0.25, endSec: 1.75, maxFrames: 1 }
-    const [a, b] = await Promise.all([exec('understand', window), exec('understand', { ...window, maxFrames: 2 })])
-    for (const result of [a, b]) {
-      assert.ok(result.ok, result.message)
-      assert.ok((await stat(result.sheetPaths)).size > 0)
-      assert.ok((await exec('list')).message.includes(result.videoId))
+    const beforeRequests = server.listenerCount('request')
+    let leaked = 0
+    const counter = () => { leaked++ }
+    server.on('request', counter)
+    const legacy = await Promise.all([runtime.evidence.begin(), runtime.evidence.begin()])
+    for (const { id, dir } of legacy) {
+      await runtime.evidence.add('A', { id, workDir: dir, sheets: [], createdAt: new Date().toISOString() })
+      assert.ok((await exec('list')).message.includes(id))
+      assert.ok(!(await exec('list', {}, 'B')).message.includes(id))
     }
-    assert.notEqual(a.videoId, b.videoId)
-    assert.match(b.timeline, /00:00\.625 \/ 00:01\.375/)
+    const [a, b] = legacy
+    assert.notEqual(a.id, b.id)
+    for (const result of await Promise.all([exec('understand', window), exec('understand', { ...window, maxFrames: 2 }),
+      exec('zoom', { videoId: b.id, sheetIndex: 1, cellIndex: 2 }), exec('zoom', { videoId: b.id }, 'B')])) {
+      assert.equal(result.ok, false)
+      assert.match(result.message, /video_observe/)
+      assert.deepEqual(Object.keys(result), ['ok', 'message'])
+    }
+    server.off('request', counter)
+    assert.equal(server.listenerCount('request'), beforeRequests)
+    assert.equal(leaked, 0, 'retired entry points must never go online')
     assert.doesNotMatch(await readFile(join(state, 'state-A.json'), 'utf8'), /NOT_FOR_MODEL/)
-    assert.equal((await exec('zoom', { videoId: b.videoId }, 'B')).ok, false)
-    const zoom = await exec('zoom', { videoId: b.videoId, sheetIndex: 1, cellIndex: 2 })
-    assert.ok(zoom.ok, zoom.message)
-    assert.ok((await stat(zoom.imagePath)).size > 0)
-    assert.equal((await exec('zoom', { videoId: b.videoId, cellIndex: 0 })).ok, false)
     assert.equal((await exec('download', { ...direct, variantId: 'wrong' })).ok, false)
     async function finish(jobId, status = 'done') {
       const deadline = Date.now() + 20000
@@ -129,16 +143,32 @@ try {
     assert.deepEqual(streams(saved.filePath), ['video', 'audio'])
     const next = await exec('download', direct)
     assert.notEqual((await finish(next.jobId)).filePath, saved.filePath)
+    const directId = JSON.parse(probe.qualityJson)[0].id
+    served = swapped
+    const changed = await exec('download', { ...direct, variantId:directId })
+    assert.equal(changed.ok,false,'same URL, short edge and rate, different pixel height')
+    assert.match(changed.message,/重新解析/)
+    served = clip;swapAfterProbe = true
+    const raced = await exec('download',{ ...direct,variantId:directId })
+    assert.equal(raced.status,'running',raced.message)
+    await finish(raced.jobId,'error')
+    assert.equal((await readdir(downloads)).length,2)
+    served=clip;swapAfterProbe=false
+    assert.equal(JSON.parse(probe.qualityJson)[0].pixelHeight,160)
+    assert.equal((await exec('download', { ...direct, variantId:directId, audioUrl:origin+'/other.mp4' })).ok, false)
+    const exact = await exec('download', { ...direct, variantId:directId })
+    assert.equal(exact.status, 'running', exact.message)
+    assert.deepEqual(streams((await finish(exact.jobId)).filePath), ['video','audio'])
     const pending = await exec('download', direct)
     assert.ok((await exec('cancel', { jobId: pending.jobId })).ok)
     await finish(pending.jobId, 'canceled')
-    assert.equal((await readdir(downloads)).length, 2)
-    await exec('cleanup', { videoId: a.videoId })
-    assert.deepEqual(await readdir(work), [a.videoId])
+    assert.equal((await readdir(downloads)).length, 3)
+    await exec('cleanup', { videoId: a.id })
+    assert.deepEqual(await readdir(work), [a.id])
     await exec('cleanup')
     assert.deepEqual(await readdir(work), [])
     assert.deepEqual(streams(saved.filePath), ['video', 'audio'])
-    console.log('PASS real FFmpeg: portrait → parallel windows → sheets → zoom → mux → status/cancel → session cleanup')
+    console.log('PASS real FFmpeg: portrait → legacy refusal → mux → status/cancel → isolated legacy cleanup')
 
     // Optional local yt-dlp exercise. No website, real account, or external profile needed.
     if (process.env.VLENS_TEST_YTDLP === '1') {
@@ -150,15 +180,37 @@ try {
         return result
       }
       const url = origin + '/portrait.mp4'
+      const offer = await exec('probe', { url })
+      assert.ok(offer.ok && offer.source === 'ytdlp', offer.message)
+      const variantId = JSON.parse(offer.qualityJson)[0].id
+      assert.match(variantId, /^v:/)
+      assert.equal(JSON.parse(offer.qualityJson)[0].pixelHeight,160)
+      served = swapped
+      assert.match((await exec('download',{ url,variantId })).message,/重新解析/)
+      served = clip
+      assert.equal((await exec('download', { url,variantId }, 'B')).ok, false)
+      const chosen = await exec('download', { url,variantId })
+      assert.equal(chosen.status, 'running', chosen.message)
+      assert.deepEqual(await readFile((await finish(chosen.jobId)).filePath), clip)
+      console.log('PASS exact preview → tool order → real yt-dlp selection → identical local bytes')
       const r = await post('probe', { url })
       assert.ok(r.ok && r.source === 'ytdlp', r.message || r.source)
       assert.ok(r.info.ref && !r.info.assets.videos[0].url)
       const pick = { videoId: r.info.assets.videos[0].id }
+      const { getJob } = await import('../lib/jobs.mjs')
+      served=swapped
+      const stale = await post('download',{url,info:r.info,pick})
+      assert.ok(stale.ok,stale.message)
+      const rejected = getJob(stale.job.id), expires = Date.now()+20000
+      while (rejected.status === 'running' && Date.now()<expires) await wait(50)
+      assert.equal(rejected.status,'error'); assert.equal(rejected.items.some(x=>x.file),false)
+      assert.deepEqual(await readFile((await finish(chosen.jobId)).filePath),clip)
+      served=clip
+      console.log('PASS reject portrait height replacement before order and before commit, including generic and cached panel')
       const bad = await post('download', { url, info: r.info, pick: { videoId: 'expired' } })
       assert.equal(bad.ok, false)
       const sent = await post('download', { url, info: { ...r.info, source: 'browser', videos: [] }, pick })
       assert.ok(sent.ok, sent.message)
-      const { getJob } = await import('../lib/jobs.mjs')
       const job = getJob(sent.job.id)
       assert.equal(job.status, 'running')
       const newDir = join(root, 'switched')
@@ -170,7 +222,16 @@ try {
       assert.deepEqual(streams(job.items[0].file), ['video', 'audio'])
       assert.equal(job.dir, downloads)
       assert.equal(dirname(job.items[0].file), downloads)
-      assert.deepEqual(await post('history', {}), { ok: true, items: [], downloadDir: newDir })
+      const earlier = (await finish(chosen.jobId)).filePath
+      assert.notEqual(job.items[0].file, earlier)
+      for (const file of [earlier,job.items[0].file]) assert.deepEqual(await readFile(file),clip)
+      // The local view follows the destination; records survive a folder switch.
+      assert.deepEqual(await post('history?view=local', {}), { ok:true, items:[], more:false, downloadDir:newDir })
+      const records = await post('history', {})
+      assert.ok(records.ok && !records.more && records.downloadDir === newDir)
+      assert.equal(records.items.length,5)
+      assert.ok(records.items.every(row=>row.missing && row.downloadId && dirname(row.path) === downloads))
+      assert.deepEqual(records.items.map(row=>row.path).sort(),(await readdir(downloads)).map(name=>join(downloads,name)).sort())
       console.log('PASS local HTTP sidebar → real yt-dlp probe → cached exact selection → validated file')
       console.log('PASS folder switch during transfer: old destination kept, history follows new selection')
       const mirror = join(state, 'cookies.txt')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fixture, loadClient } from './client-harness.mjs'
 
-const history = '/history?limit=200'
+const history = '/history?limit=200&view=local'
 const job = (id, status) => ({ id, status })
 const queue = (...jobs) => ({ ok: true, jobs })
 
@@ -178,6 +178,8 @@ test('空闲轮询立即让位给活动任务；旧成功、旧失败和卸载�
   f.panel.queue.loadJobs()
   await f.reply('/jobs', queue(job('a', 'done')))
   assert.deepEqual([...f.timers.values()], [15000])
+  assert.equal(f.calls.filter(c => c.route === history).length, 1, '前一次扫描尚未完成，不并发重扫')
+  await f.reply(history, { ok: true, items: [] })
   assert.equal(f.calls.filter(c => c.route === history).length, 2)
   f.panel.queue.loadJobs()
   f.dispose()

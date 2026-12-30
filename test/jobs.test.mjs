@@ -68,7 +68,7 @@ test('取消优先于成功；重复取消不抛错，不抹掉已保存项目',
   assert.equal(job.items[1].error, '已取消')
 })
 
-const image = Buffer.from([255, 216, 255, 217])
+import { jpeg as image } from './artwork.mjs'
 const artwork = {
   title: '作品', bvid: 'BVoffline', noteId: 'note', awemeId: 'douyin',
   covers: [{ id: 'cover', label: '封面', url: 'https://cdn.invalid/cover' }],
@@ -110,6 +110,31 @@ test('HTTP 206：只提交可验证的完整资源，拒绝截断响应且保留
   const complete = new Response('full', { status: 206, headers: { 'Content-Range': 'bytes 0-3/4' } })
   assert.equal(await streamResponseToFile(complete, file), 4)
   assert.equal(await readFile(file, 'utf8'), 'full')
+})
+
+test('图片的魔数不能证明收全：拒绝片段、长度冲突和缺尾，不覆盖已存成品', async t => {
+  const dir = await mkdtemp(join(root, 'image-range-'))
+  let reply
+  t.mock.method(globalThis, 'fetch', async () => reply)
+  const save = () => transfer(startXhsDownload, artwork, { cover:true }, dir)
+  reply = new Response(image)
+  const previous = (await save()).items[0].file
+  for (const [status, headers] of [[206, { 'Content-Range':'bytes 0-7/100' }], [200, { 'Content-Length':'99' }],
+    [200, { 'Content-Range':'bytes 0-7/9' }], [200, {}], [206, { 'Content-Range':'bytes 0-7/8' }]]) {
+    reply = new Response(Buffer.from('89504e470d0a1a0a','hex'), { status, headers })
+    const job = await save()
+    assert.equal(job.status, 'error'); assert.match(job.error, /图片.*不完整/)
+    assert.ok(!job.items[0].file)
+    assert.deepEqual(await readFile(previous), image)
+    assert.equal((await readdir(dir)).length, 1)
+  }
+  for (const bad of [image.subarray(0,-2), Buffer.from([255,216,255,217])]) {
+    reply = new Response(bad)
+    assert.equal((await save()).status, 'error')
+    assert.deepEqual(await readFile(previous), image)
+  }
+  reply = new Response(image, { status:206, headers:{ 'Content-Range': `bytes 0-${image.length-1}/${image.length}` } })
+  assert.equal((await save()).status, 'done')
 })
 
 test('主线路返回片段时从同一画质的备用 CDN 保存完整文件', async t => {
@@ -248,7 +273,7 @@ test('本机 ffmpeg 实测：双流合并 + 指定音轨额外 MP3，成品就�
   const audio = join(root, 'fixture.m4a')
   for (const [source, codec, path] of [
     ['color=c=blue:s=64x64:d=0.5', 'mpeg4', video],
-    ['sine=frequency=330:duration=0.5', 'aac', audio],
+    ['anullsrc=r=44100:cl=mono:d=0.5', 'aac', audio],
   ]) execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', source, '-c', codec, path], opts)
   const videos = [{ id: 'v', url: 'https://cdn.invalid/video' }]
   const audios = [{ id: 7, url: 'https://cdn.invalid/wrong' }, { id: 8, url: 'https://cdn.invalid/audio' }]

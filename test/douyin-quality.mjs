@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { withPlayRatio, prettyBytes } from '../lib/engines/douyin.mjs'
+import { withPlayRatio, prettyBytes, douyinCandidates } from '../lib/engines/douyin.mjs'
 import { createDownloadPlan } from '../lib/download-plan.mjs'
 
 let passed = 0
@@ -21,7 +21,13 @@ ok(prettyBytes(0) === '', 'prettyBytes 0')
 
 const code = readFileSync(fileURLToPath(new URL('../lib/engines/douyin.mjs', import.meta.url)), 'utf8')
 ok(code.includes("withPlayRatio(clean, '1080p')") && code.includes("withPlayRatio(clean, 'default')"), '探针包含 1080P 与 default 原画 URL')
-ok(code.includes('probeRemoteSize(originalUrl)') && code.includes('<= 1_000_000_000'), '原画需探测体积；≤1GB 才默认置顶')
+for (const size of [0, 1_000_000_000, 1_000_000_001]) {
+  let requested
+  const row = await douyinCandidates({ video: { width: 3840, height: 2160, play_addr: { url_list: [base] } } }, 'fixture',
+    { pinOriginal(url) { requested = url; return size } })
+  ok(requested === withPlayRatio(base, 'default') && row.videos.findIndex(v => v.id === 'dy:orig:2160') ===
+    (!size ? -1 : size <= 1_000_000_000 ? 0 : 1), `原画按实测体积列出，≤1GB 才默认置顶：${size}`)
+}
 const info = { source: 'douyin', videos: [{ id: 'A', qn: 1080, label: '高清' }, { id: 'B', qn: 720, label: '分享' }] }
 const selected = pick => createDownloadPlan(info, { pick })
 ok(selected({ videoId: 'B' }).video.id === 'B' && selected({ videoQn: 720 }).video.id === 'B', '下载按所选 videoId/videoQn 取对应档位（不再固定 videos[0]）')

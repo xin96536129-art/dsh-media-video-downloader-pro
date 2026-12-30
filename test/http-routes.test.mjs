@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -88,14 +89,37 @@ test('preview IDs bind URL, media and image handles to the current settings', as
   assert.deepEqual(jobs[0].args, args)
   assert.equal(jobs[0].info, probes[0])
   assert.equal(probes.length, 1)
-  await request('/download', { ...args, url: url + '/other' })
-  assert.equal(jobs[1].info, probes[1])
+  // Previously a new probe replaced the row the owner had actually seen.
+  for (const input of [{ ...args, url: url + '/other' }, { ...args, info: {} }, { url, pick: args.pick }]) {
+    const answer = await request('/download', input)
+    assert.equal(answer.status, 400)
+    assert.match(answer.data.message, /重新解析/)
+  }
+  assert.equal(jobs.length, 1)
+  assert.equal(probes.length, 1)
   await request('/settings', { sheetCells: 4 })
   assert.equal((await request(handle)).status, 404)
   assert.equal(fetch.mock.callCount(), 1)
-  await request('/download', args)
-  assert.equal(probes.length, 3)
-  assert.equal(jobs[2].info, probes[2])
+  assert.equal((await request('/download', args)).status, 400)
+  assert.equal(probes.length, 1)
+  assert.equal(jobs.length, 1)
+  assert.equal((await request('/download', { url, preset:'highest' })).data.ok, true)
+  assert.equal(jobs[1].info, probes[1])
+})
+
+test('an expired panel preview cannot silently become a new rendition under the same ID', async t => {
+  let probes = 0, jobs = 0
+  t.mock.timers.enable({ apis:['Date'], now:1000 })
+  const { request } = panel(t, { universalProbe() {
+    const p = preview()
+    Object.assign(p.info.assets.videos[0], ++probes === 1 ? { height:1080, fps:60 } : { height:720, fps:30 })
+    return p
+  }, download() { jobs++; return { id:'wrong' } } })
+  const { data:{ info } } = await request('/probe', { url })
+  t.mock.timers.tick(600001)
+  const reply = await request('/download', { url, info, pick:{ videoId:info.assets.videos[0].id } })
+  assert.equal(reply.status, 400); assert.match(reply.data.message, /重新解析/)
+  assert.equal(probes, 1); assert.equal(jobs, 0)
 })
 
 async function invalidate(event, peer, api) {
@@ -150,6 +174,43 @@ test('revoked peer cannot receive an in-flight QR or leave a pollable key', asyn
   assert.ok(!result.data.key)
   assert.equal((await request('/qr/poll', { key: 'revoked' })).data.state, 'expired')
   assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('discarded responses stop pending submissions and detach listeners without revoking the owner', async t => {
+  const probe = pending(), peer = new AbortController(), res = new EventEmitter()
+  const submitted = []
+  const api = createPanelApi({ workDir, universalProbe:probe.run, download:args=>submitted.push(args) })
+  t.after(api.dispose)
+  const req = { url:api.route.path+'/download', method:'POST',
+    async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({url})) } }
+  const result = api.route.handler(req,res,{principal:{kind:'owner'},signal:peer.signal})
+  const [,active] = await probe.started
+  res.emit('close')
+  probe.resolve(preview())
+  await result
+  assert.equal(active.aborted,true)
+  assert.equal(peer.signal.aborted,false)
+  assert.equal(submitted.length,0)
+  assert.equal(res.listenerCount('close'),0)
+})
+
+test('logout aborts upstream preview, account and QR work rather than just ignoring the response', async t => {
+  const signals=[], ready=Promise.withResolvers(), release=Promise.withResolvers()
+  t.mock.method(globalThis,'fetch',async (_, {signal})=>{
+    signals.push(signal)
+    if (signals.length===3) ready.resolve()
+    await release.promise
+    signal.throwIfAborted()
+    throw new Error('uncanceled fetch')
+  })
+  const {request}=panel(t,{universalProbe:preview,loadConfig:async()=>({biliCookie:'fixture'})})
+  const {data:{info}}=await request('/probe',{url})
+  const calls=[request('/image?url='+encodeURIComponent(info.assets.cover)), request('/qr/start',{}),request('/login/status')]
+  try {
+    await ready.promise
+    assert.equal((await request('/logout',{})).data.ok,true)
+    assert.deepEqual(signals.map(s=>s.aborted),[true,true,true])
+  } finally { release.resolve(); await Promise.all(calls) }
 })
 
 test('new QR replaces an earlier poll, even while that poll verifies the account', async t => {
@@ -264,7 +325,9 @@ for (const fault of ['revoke', 'disk']) {
     const result = await request('/login/cookies', { domain: 'example.invalid', text: 'demo=fixture' }, peer.signal)
     assert.equal(result.status, fault === 'revoke' ? 403 : 500)
     assert.equal(await readFile(mirror, 'utf8'), 'original')
-    assert.equal((await request('/download', { url, info })).data.ok, true)
+    assert.equal((await request('/download', { url, info })).status, 400)
+    assert.equal(probes, 1)
+    assert.equal((await request('/download', { url })).data.ok, true)
     assert.equal(probes, 2)
   })
 }

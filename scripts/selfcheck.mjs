@@ -41,11 +41,17 @@ for (const rel of [
   'package.json', 'lib/index.js', 'lib/folder-picker.mjs', 'lib/engines/acquire.mjs',
   'lib/engines/quality.mjs', 'lib/engines/media-meta.mjs', 'client.js',
   'lib/jobs.mjs', 'lib/storage.mjs', 'lib/protocol.mjs', 'lib/settings.mjs', 'lib/sheets.mjs', 'lib/media.mjs',
+  'lib/ledger.mjs', 'lib/origin.mjs', 'lib/recovery.mjs',
   'lib/runtime.mjs', 'lib/tool.mjs', 'lib/probe.mjs', 'lib/panel-info.mjs', 'lib/downloads.mjs', 'lib/download-plan.mjs',
   'lib/media-access.mjs', 'lib/engines/ffmpeg.mjs', 'lib/engines/browser-session.mjs', 'lib/engines/cookies.mjs',
   'lib/secrets.mjs', 'lib/windows-privacy.mjs', 'lib/private-inputs.mjs', 'lib/ytdlp-session.mjs',
   'lib/http/index.mjs', 'lib/http/admission.mjs', 'lib/http/operations.mjs', 'lib/http/files.mjs', 'lib/http/login.mjs',
-  'lib/engines/native-transfer.mjs', 'lib/engines/ytdlp-transfer.mjs', 'vendor/yt_dlp/__main__.py',
+  'lib/engines/native-transfer.mjs', 'lib/engines/ytdlp-transfer.mjs', 'lib/engines/publish.mjs', 'vendor/yt_dlp/__main__.py',
+  ...['index', 'manifest', 'local', 'album', 'bili', 'native', 'douyin-pin', 'extracted', 'saved', 'transport', 'request'].map(name => `lib/sources/${name}.mjs`),
+  ...['index', 'paths', 'open', 'cold-index', 'edition-key', 'ingest', 'store', 'clock', 'aac-edit', 'visual', 'audio', 'text', 'history', 'delivery',
+    'resources', 'planes', 'raster', 'native', 'embedded', 'movement', 'wave', 'atlas', 'landmarks', 'navigate', 'views',
+    'board', 'concordance', 'episodes', 'replay', 'sketch'].map(name => `lib/observe/${name}.mjs`),
+  'lib/observe/native-scan.py',
   'lib/courtyard.webp', 'lib/courtyard-wide.webp',
   'cordis.patch.yml', 'locale/zh.json', 'locale/en.json', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE',
   'vendor',
@@ -63,13 +69,14 @@ ok(pkg.engines?.dsh === '>=0.3.0-rc.2' && !pkg.dsh?.engines, '顶层 engines.dsh
 ok(Boolean(pkg.dsh && pkg.dsh.client), 'dsh.client 已声明')
 const ships = pattern => Array.isArray(pkg.files) && pkg.files.includes(pattern)
 ok(ships('locale/*.json') && pkg.exports?.['./locale/*.json'] === './locale/*.json', '打包并导出插件管理显示名称')
-for (const [locale, title] of [['zh', '视频下载器pro'], ['en', 'Video Downloader Pro']]) {
+for (const [locale, title] of [['zh', 'DSH-Video-downloader-lens-pro'], ['en', 'DSH-Video-downloader-lens-pro']]) {
   let meta
   try { meta = JSON.parse(read(`locale/${locale}.json`)).meta } catch { /* reported below */ }
   ok(meta?.title === title && typeof meta.description === 'string' && meta.description.trim(), `${locale} 插件标题与说明`)
 }
 ok(['lib/**/*.js', 'lib/**/*.mjs', 'lib/courtyard.webp', 'lib/courtyard-wide.webp', 'client.js', 'cordis.patch.yml'].every(ships), '明确包含插件模块、插画和面板入口')
 ok(ships('vendor/yt_dlp/**/*.py') && ships('!**/__pycache__/**') && ships('!**/*.py[co]') && !ships('vendor'), '只分发必要的供应商文件，不打包 Python 字节码缓存')
+ok(ships('lib/observe/native-scan.py'), '包含按需启用的本机连续扫描程序')
 ok(Array.isArray(pkg.files) && pkg.files.includes('README.md') && pkg.files.includes('README.en.md') && pkg.files.includes('CHANGELOG.md') && pkg.files.includes('LICENSE'), 'files 包含 README / 英文 README / CHANGELOG / LICENSE')
 for (const k of ['dsh', 'dsh-plugin', 'deepseek-harness']) ok(Array.isArray(pkg.keywords) && pkg.keywords.includes(k), 'keywords 含 ' + k)
 ok(pkg.scripts && pkg.scripts.selfcheck && pkg.scripts.test, 'scripts.selfcheck / scripts.test 已声明')

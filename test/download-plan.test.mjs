@@ -18,7 +18,7 @@ const { createMediaAccess } = await import('../lib/media-access.mjs')
 
 const url = 'https://media.invalid/watch'
 const cover = { id: 'art', url: url + '/cover', label: 'art' }
-const jpeg = Buffer.from([255, 216, 255, 217])
+import { jpeg } from './artwork.mjs'
 const clip = { id: 'v', qn: 64, label: 'HD', height: 720, url: url + '/video' }
 const sound = { id: '0', url: url + '/selected', label: 'AAC' }
 function submit(overrides = {}) {
