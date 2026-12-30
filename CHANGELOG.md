@@ -2,6 +2,12 @@
 
 All notable changes to `dsh-media-video-downloader-pro` are documented here. Versions follow SemVer.
 
+## 2.3.1
+
+- 适配 B 站当前 CDN/PCDN 主机、端口与路径；保持授权分 P、画质、音轨、字节和标签的严格校验，不自动降档。 / Support current Bilibili CDN/PCDN hosts, ports and paths while keeping strict part, quality, audio, byte and validator checks without silent downgrades.
+- 观察阶段未知异常与 worker 启动失败按阶段归类为 `ANALYSIS_FAILED`（或对应安全错误码），不再误报 `DOWNLOAD_FAILED`；失败摘要可在会话内查询，不保留媒体或敏感信息，同轮不自动重试。 / Classify unknown inspection/analysis errors and worker startup failures as `ANALYSIS_FAILED` or the applicable safe code, never `DOWNLOAD_FAILED`; retain a restricted in-session failure summary without media or sensitive data and keep same-round no-retry behavior.
+- 仅在 yt-dlp 音轨元数据可核验时提供 MP3 选项，避免单文件缺少音轨信息时显示无法完成的入口；说明切换安装来源后需重启 DSH 并确认实际解析路径。 / Offer MP3 only when yt-dlp audio metadata can be pinned, hiding an unsupported option for direct files with unknown audio metadata; document restarting DSH and confirming the actual resolved path when switching installation sources.
+
 ## 2.3.0
 
 - 同名下载分开保存；直链转封装、B 站合流或转 MP3 遇错停止。图集有限并发等候响应，依次校验并保存。 / Keep both files on name collisions. Reject errors during direct remuxing, Bilibili muxing and MP3 conversion. Overlap album requests within a small window and validate and save in order.

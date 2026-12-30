@@ -1,7 +1,7 @@
 {
     "name": "dsh-media-video-downloader-pro",
-    "version": "2.3.0",
-    "description": "DSH-Video-downloader-lens-pro：下载视频、图集与音轨。另可授权在本机连续分析声画，按时间、区域与变化回查同版原件和文字。",
+    "version": "2.3.1",
+    "description": "侧边栏全能视频下载与 AI 多模态观察理解工具。支持 B站、抖音、小红书及 yt-dlp 等1000+站点解析，高清原画下载、图集提取、音视频分离、封面保存、下载记录与来源恢复。支持全片逐帧分析、镜头识别、运动追踪、局部放大、声画对照与精准回查，让 AI 深入理解视频内容。",
     "keywords": [
         "dsh",
         "dsh-plugin",

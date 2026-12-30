@@ -44,6 +44,8 @@ You can also compare captions, audio levels and visual changes or inspect detail
 
 Look for `dsh-media-video-downloader-pro` (formerly Video Downloader Pro) in DSH Plugin Manager. The package ID is unchanged. The panel requires DSH owner sign-in.
 
+**Restart DSH after switching installation sources.** When moving between a local `link:` / `file:` checkout and an online package (or back), a page refresh or hot reload does not guarantee that the running host resolves the new path. Restart, confirm the source, name and version in Plugin Manager, and check that **the current process actually resolves the new installation path** before deleting the old directory. Otherwise the host may keep the old path, causing the sidebar entry to disappear or the details page to miss `client.js` / `locale`. Recheck after restarting for same-source upgrades too.
+
 - **Requirements:** DSH ≥ 0.3.0-rc.2 and Node.js ≥ 22. The bundled yt-dlp needs Python 3.11+.
 - **Optional features:** Video inspection requires FFmpeg and ffprobe. Images require a vision-capable model. Merging tracks and creating MP3 files require FFmpeg.
 
@@ -59,6 +61,6 @@ The first refresh of **Downloads** indexes recognized media in the download fold
 
 ## Release notes
 
-[2.3.0](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.3.0) adds continuous analysis, same-edition recall and download source recovery. [Full changelog](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/CHANGELOG.md)
+[2.3.1](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.3.1) fixes current Bilibili CDN compatibility, failure diagnostics and the audio-option boundary, and updates the installation-switching guide. [2.3.0](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.3.0) adds continuous analysis, same-edition recall and download source recovery. [Full changelog](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/CHANGELOG.md)
 
 MIT license. Thanks to [dsh-media-downloader](https://github.com/lohana20061023-29/dsh-media-downloader), [dsh-media-grabber](https://www.npmjs.com/package/dsh-media-grabber) and [dsh-yt-downloader](https://github.com/stallenlu/dsh-yt-downloader). AI assisted with the interface, code, documentation and tests.

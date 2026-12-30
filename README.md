@@ -44,6 +44,8 @@
 
 在 DSH 插件管理器中查找 `dsh-media-video-downloader-pro`（原「视频下载器pro」）。升级沿用原安装标识，面板需 DSH 所有者登录。
 
+**切换安装来源后请重启 DSH。** 从本地 `link:` / `file:` 目录切到线上包（或反向切换）后，仅刷新页面或等待热重载不能保证运行中的宿主改用了新路径。重启后除了核对来源、名称、版本和面板，还要确认**当前进程实际解析到新安装路径**，再清理旧目录；否则可能仍引用旧路径，造成侧栏入口消失或详情页找不到 `client.js` / `locale`。同来源升级也请在重启后复查。
+
 - **基础环境**：DSH ≥ 0.3.0-rc.2、Node.js ≥ 22。使用内置 yt-dlp 需要 Python 3.11+。
 - **按需准备**：视频观察需要 FFmpeg 和 ffprobe，看图需要视觉模型。合并音视频、转换 MP3 需要 FFmpeg。
 
@@ -59,6 +61,6 @@
 
 ## 更新日志
 
-[2.3.0](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.3.0) 新增全片连续分析、同版回查和下载来源恢复。[全部更新](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/CHANGELOG.md)
+[2.3.1](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.3.1) 修复 B 站新 CDN 兼容、观察失败诊断与音轨选项边界，并更新安装切换说明。[2.3.0](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/releases/tag/v2.3.0) 新增全片连续分析、同版回查和下载来源恢复。[全部更新](https://github.com/xin96536129-art/dsh-media-video-downloader-pro/blob/main/CHANGELOG.md)
 
 MIT 许可。感谢 [dsh-media-downloader](https://github.com/lohana20061023-29/dsh-media-downloader)、[dsh-media-grabber](https://www.npmjs.com/package/dsh-media-grabber) 和 [dsh-yt-downloader](https://github.com/stallenlu/dsh-yt-downloader)。界面、代码、文档与测试有 AI 辅助参与。

@@ -16,7 +16,7 @@ Open **Video Download** in the sidebar, paste the entire share message and click
 
 Follow each item in **Download queue**. Even in another chat or project, filter **Downloads** by name or file type and click the folder icon to locate a file on disk.
 
-**2.3.0 · Stable release (formerly Video Downloader Pro)** [中文](README.md)
+**2.3.1 · Stable release (formerly Video Downloader Pro)** [中文](README.md)
 
 ### Download again after deletion
 
@@ -39,7 +39,19 @@ Saving and observation share selection checks, not consent. Bilibili downloads d
 
 ## Installation
 
-Requires **DSH `>=0.3.0-rc.2` and Node.js `>=22`**. Install or update `dsh-media-video-downloader-pro@2.3.0` in DSH Plugin Manager to update the panel and backend together. Download and history checks target Desktop 0.4.0-rc.2. Observation depends on live sessions, one-time approvals, jobs, model and attachment services. Missing services block the relevant operation. The panel requires DSH owner sign-in. Read “Credentials and legacy state” before upgrading.
+Requires **DSH `>=0.3.0-rc.2` and Node.js `>=22`**. Install or update `dsh-media-video-downloader-pro@2.3.1` in DSH Plugin Manager to update the panel and backend together. Download and history checks target Desktop 0.4.0-rc.2. Observation depends on live sessions, one-time approvals, jobs, model and attachment services. Missing services block the relevant operation. The panel requires DSH owner sign-in. Read “Credentials and legacy state” before upgrading.
+
+### Switching installation sources and restarting
+
+After switching between a local `link:` / `file:` checkout and an online npm package (in either direction), **restart DSH**. Refreshing the page or relying on frontend hot reload is not sufficient: the running host may still resolve the old installation path. Keep the old directory until the main instance restarts and is confirmed to use the new path.
+
+Verification order:
+
+1. Record the old source, version and directory you are keeping.
+2. Switch in Plugin Manager; rebuild first if the new source is a source checkout.
+3. Fully quit and restart DSH, rather than only refreshing the page. In Plugin Manager confirm the source, package ID `dsh-media-video-downloader-pro` and version; the display name is `DSH-Video-downloader-lens-pro`.
+4. Open the sidebar entry and check the details page plus the **running process's actual resolution** of `client.js`, `locale` and `lib/index.js` against the new installation path; matching name/version or an open page is not enough.
+5. Remove the old directory only after the running instance's actual resolved path is confirmed on the new path. If the old path still appears, the sidebar disappears or details report `ENOENT`, close the instance and check Plugin Manager's source and resolved path instead of patching frontend code.
 
 ### What you need for each task
 
@@ -115,6 +127,8 @@ Outside Auto, `delivery:"task"` requests a single explicit decision for the same
 **Ready means analyzed locally.** Before a video is ready the plugin checks every display timestamp, compares native samples between successive frames, estimates motion and transitions, scans available audio continuously and indexes timed text. It keeps originals and indexes, not an expanded frame archive. Stills have no invented video clock. Catalog reports quality, geometry, available color tags, time base, tracks, counts and gaps. The overview trades coverage gaps against segment diversity and can miss clustered cuts. `repeatedLayout` indicates strong changes with a similar layout. Verify particles, effects and small text updates against the source. Use any of the following fields alone. For the first three select a single `items:[1]` when needed, with optional `span`.
 
 The open receipt separates internal approval, setup, preflight and request count. Job results and `catalog.elapsedMs` add `stage` (full bytes and digests), `inspect` (streams, packets and checks) and `analyzeAndVerify` (continuous scans and verification). Job results also report `indexWrite` for index staging. `job` is the overall background time, not an additional phase. Measurements are in milliseconds and exclude model inference, external tool review and queue delays. Check the failing stage and known fields; `READ_LIMIT` is not a download diagnosis. Late seeks can be expensive with long GOPs or audio drift. Page `source` identifies platform, manifest and short edition label. Use `version` and `ref` for actual verification. Clean images omit labels.
+
+**Failure diagnostics:** unknown exceptions and worker startup failures in the inspection/analysis phases (`INSPECTING`, `VERIFYING`, `ANALYZING`) are classified as `ANALYSIS_FAILED` (or the applicable known safe code), never as `DOWNLOAD_FAILED`. System error codes, exception text, paths, URLs, credentials and source text are not exposed; diagnostics contain only fixed codes and bounded numeric/stage fields. Failed tasks retain a restricted summary in the session (`jobId`, `phase`, `code`, `diagnostic`, `elapsedMs`) without retaining media. `video_observe.list` includes summaries for analysis failures and unknown exceptions; other known early failures keep the existing list convention and stay out of the list, but `read(id=jobId)` and `job_output` expose the safe summary and phase timing. `read` still returns `NOT_FOUND` for a failed task, with that summary in its message. Failures are not retried automatically, and same-round `open`/`probe` deduplication still applies without re-parsing or producing media.
 
 - `timeline`: 1–12 bins. `displayed` counts intersecting frames, `pairs` are assigned by the newer frame's onset and `returned` includes prior crops and previews. Held frames can cross bins. `timedRows` counts intersecting chapter and caption rows. Align acoustic rows by time, not position. Windows start around 20 ms and may be merged on long tracks. Actual `support` at the edges can include samples outside the requested span. Use `levels` to verify. Unaligned side tracks are never overlaid. Use `audioAxis:"track"` with `timeline`, `levels` or `transcript` to use sample zero as an independent origin, without synchronization claims.
 - `shots`: full intersecting candidate segments including gradual transitions; `ref` restores a representative image. `changes`: ordered changes by new-frame onset, zero-based `index`; inspect `at:[previous,start]` on both sides. `crop` filters intersecting 32×32 source tiles; `box` encloses these tiles, not exact pixels. Same-tile activity outside the crop may match. `refine:true` checks native crop samples, decoding again if needed; chroma can be shared. Compression noise also changes samples.
@@ -270,6 +284,8 @@ node scripts/selfcheck.mjs          # privacy and structure only, also works in 
 The runner uses temporary directories and no live accounts. Install FFmpeg and ffprobe for real media checks, and set `VLENS_TEST_YTDLP=1` to exercise yt-dlp with a loopback server. Frontend tests use stubs, not a logged-in browser. Tests are not shipped. For a private preflight, add `--markers <local-file>` to selfcheck; never commit the marker list.
 
 ## Release notes
+
+**2.3.1** supports current Bilibili CDN/PCDN changes, classifies inspection/analysis failures with safe codes and restricted summaries, hides MP3 when the audio track cannot be pinned, and documents restarting DSH when switching installation sources. See the full changelog.
 
 **2.3.0-rc.2** adds optional regional peak navigation while retaining weak chronological changes.
 
