@@ -20,6 +20,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Structure checks and offline tests
+        # Windows TEMP can use an 8.3 alias, rejected by the ledger's real-path guard.
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TMPDIR: ${{ runner.temp }}
         run: node scripts/selfcheck.mjs --tests
       - name: Check the archive even with a pre-existing Python cache
         shell: bash
